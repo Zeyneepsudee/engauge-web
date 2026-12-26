@@ -5,7 +5,14 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from app.models import ImageUploadResponse
+from app.calibration import calibrate
+from app.models import (
+    CalibrateRequest,
+    CalibrateResponse,
+    ImageUploadResponse,
+    ProjectState,
+    ProjectValidateResponse,
+)
 from app.storage import get_image_path, save_uploaded_image
 
 # Log formatı: zaman, seviye, dosya, mesaj
@@ -69,3 +76,24 @@ def get_image(image_id: str) -> FileResponse:
     except FileNotFoundError:
         logger.warning("Image not found: %s", image_id)
         raise HTTPException(status_code=404, detail="Görsel bulunamadı.")
+
+
+# Eksen noktalarından kalibrasyon yapar, eğrilerin gerçek değerlerini hesaplar
+@app.post("/api/calibrate")
+def calibrate_curves(request: CalibrateRequest) -> CalibrateResponse:
+    return calibrate(request.calibration, request.curves)
+
+
+# Kaydedilmiş projenin görselini ve kalibrasyonunu kontrol eder
+@app.post("/api/project/validate")
+def validate_project(project: ProjectState) -> ProjectValidateResponse:
+    result = calibrate(project.calibration, project.curves)
+    message = result.error_message
+
+    try:
+        get_image_path(project.image_id or "")
+    except FileNotFoundError:
+        logger.warning("Project image not found: %s", project.image_id)
+        message = "Projenin görseli bulunamadı."
+
+    return ProjectValidateResponse(valid=message is None, message=message, calibration_result=result)
