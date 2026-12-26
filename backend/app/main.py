@@ -1,0 +1,71 @@
+import logging
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+from app.models import ImageUploadResponse
+from app.storage import get_image_path, save_uploaded_image
+
+# Log formatı: zaman, seviye, dosya, mesaj
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Engauge Studio API")
+
+# Frontend farklı portta (5173) çalıştığı için isteklerine izin veriyoruz
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# Kişi 2'nin modülü (dosya henüz yoksa uygulama yine de açılır)
+try:
+    from app.routers.vision_router import router as vision_router
+    app.include_router(vision_router)
+except ImportError as error:
+    logger.warning("Vision router not loaded: %s", error)
+
+# Kişi 3'ün modülü
+try:
+    from app.routers.export_router import router as export_router
+    app.include_router(export_router)
+except ImportError as error:
+    logger.warning("Export router not loaded: %s", error)
+
+
+# Geçici deneme sayfası (asıl arayüz React ile yapılınca silinecek)
+@app.get("/")
+def test_page() -> FileResponse:
+    return FileResponse(Path(__file__).parent / "test_page.html")
+
+
+# Sunucunun çalıştığını kontrol etmek için
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+# Görseli kaydeder, kimliğini ve boyutunu döner
+@app.post("/api/images/upload")
+def upload_image(file: UploadFile) -> ImageUploadResponse:
+    try:
+        image_id, width, height = save_uploaded_image(file.file.read(), file.filename)
+    except ValueError as error:
+        # Kullanıcı hatası: geçersiz dosya
+        logger.warning("Upload rejected (%s): %s", file.filename, error)
+        raise HTTPException(status_code=400, detail=str(error))
+    except OSError as error:
+        # Sunucu hatası: dosya diske yazılamadı
+        logger.error("Image could not be saved: %s", error)
+        raise HTTPException(status_code=500, detail="Görsel kaydedilemedi.")
+
+    return ImageUploadResponse(image_id=image_id, width=width, height=height, url=f"/api/images/{image_id}")
+
+
+# Kaydedilmiş görseli döner
+@app.get("/api/images/{image_id}")
+def get_image(image_id: str) -> FileResponse:
+    try:
+        return FileResponse(get_image_path(image_id))
+    except FileNotFoundError:
+        logger.warning("Image not found: %s", image_id)
+        raise HTTPException(status_code=404, detail="Görsel bulunamadı.")
