@@ -1,1 +1,32 @@
 @import "tailwindcss";
+
+@layer base {
+  html, body, #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-100 antialiased;
+    color-scheme: dark;
+  }
+
+  button:not(:disabled), select, input[type="range"], input[type="checkbox"] {
+    cursor: pointer;
+  }
+
+  /* Klavye ile gezinirken seçili öğe belli olsun */
+  :focus-visible {
+    @apply outline-2 outline-offset-1 outline-cyan-400;
+  }
+
+  /* İnce koyu kaydırma çubuğu */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-700) transparent;
+  }
+}
+
+/* Değişen sayılar titremesin diye eşit genişlikte rakam */
+@utility num {
+  @apply font-mono tabular-nums;
+}
