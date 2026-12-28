@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,12 +36,6 @@ try:
     app.include_router(export_router)
 except ImportError as error:
     logger.warning("Export router not loaded: %s", error)
-
-
-# Geçici deneme sayfası (asıl arayüz React ile yapılınca silinecek)
-@app.get("/")
-def test_page() -> FileResponse:
-    return FileResponse(Path(__file__).parent / "test_page.html")
 
 
 # Sunucunun çalıştığını kontrol etmek için
