@@ -1,5 +1,5 @@
 import type {
-  AutoTraceRequest, AutoTraceResponse, CalibrateResponse, CalibrationConfig, CurveSeries, ExportFormat,
+  AutoTraceRequest, AutoTraceResponse, CalibrateResponse, CalibrationConfig, CurveFormula, CurveSeries, ExportFormat,
   ExportProcessRequest, ExportProcessResponse, ImageUploadResponse, PickColorResponse, PixelPoint,
   PreviewMaskRequest, PreviewMaskResponse, ProcessedCurve, ProjectState, ProjectValidateResponse,
   SnapRequest, SnapResponse,
@@ -106,6 +106,13 @@ export function snapToCurve(params: SnapRequest) {
 export async function processCurves(params: ExportProcessRequest): Promise<ProcessedCurve[]> {
   const result = await postJson<ExportProcessResponse>('/api/export/process', params)
   return result.curves
+}
+
+export async function findFormulas(curves: CurveSeries[], calibration: CalibrationConfig): Promise<CurveFormula[]> {
+  const result = await postJson<{ formulas: CurveFormula[] }>('/api/export/formula', {
+    curves, x_scale: calibration.x_scale, y_scale: calibration.y_scale,
+  })
+  return result.formulas
 }
 
 const EXPORT_EXTENSIONS: Record<ExportFormat, string> = { csv: 'csv', excel: 'xlsx', json: 'json' }

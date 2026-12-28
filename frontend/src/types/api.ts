@@ -256,3 +256,11 @@ export interface PreviewModalProps {
     windowSize: number,
   ) => Promise<ProcessedCurve[]>;
 }
+
+export interface CurveFormula {
+  id: string;
+  name: string;
+  color_hex: string;
+  formula: string | null;
+  r_squared: number | null;
+}

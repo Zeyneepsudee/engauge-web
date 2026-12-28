@@ -4,6 +4,7 @@ import AxisPointModal from './components/AxisPointModal'
 import ControlSidebar from './components/ControlSidebar'
 import type { TraceSettings } from './components/ControlSidebar'
 import DataPanel from './components/DataPanel'
+import FormulaList from './components/FormulaList'
 import GraphCanvas from './components/GraphCanvas'
 import PreviewModal from './components/PreviewModal'
 import StepGuide from './components/StepGuide'
@@ -361,6 +362,7 @@ export default function App() {
             onAutoTrace={handleAutoTrace}
             onOpenPreview={() => setIsPreviewOpen(true)}
           />
+          {matrix && <FormulaList curves={curves} calibration={calibration} />}
           <div className="min-h-0 flex-1">
             <GraphCanvas
               imageUrl={imageId ? api.getImageUrl(imageId) : null}
