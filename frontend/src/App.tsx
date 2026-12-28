@@ -6,32 +6,26 @@ import type { TraceSettings } from './components/ControlSidebar'
 import DataPanel from './components/DataPanel'
 import GraphCanvas from './components/GraphCanvas'
 import PreviewModal from './components/PreviewModal'
+import StepGuide from './components/StepGuide'
+import ToastList from './components/ToastList'
 import Toolbar from './components/Toolbar'
+import { useCalibration } from './hooks/useCalibration'
 import { useHistory } from './hooks/useHistory'
-import type { CalibrationConfig, ExportFormat, GraphCanvasProps, InteractionMode, PreviewModalProps } from './types/api'
+import { useMaskPreview } from './hooks/useMaskPreview'
+import { useToasts } from './hooks/useToasts'
+import type { ExportFormat, GraphCanvasProps, InteractionMode, PreviewModalProps } from './types/api'
 import { setCursorPosition } from './utils/cursorStore'
 import { MODES } from './utils/modes'
 import {
   createCurve, createPoint, createProject, curveToTsv, fillRealValues, getAxesArea, parseProject, setAxisPoints, updateCurve,
 } from './utils/project'
 
-const REQUEST_DELAY_MS = 150
-const TOAST_DURATION_MS = 4000
 const SNAP_RADIUS = 12
-
-interface Toast { id: string; type: 'success' | 'error'; message: string }
-
-interface CalibrationStatus { matrix: number[][] | null; rmsError: number | null; error: string | null }
-
-const NOT_CALIBRATED: CalibrationStatus = { matrix: null, rmsError: null, error: null }
+const SAMPLE_IMAGE = '/sample_graph.png'
 
 const INITIAL_SETTINGS: TraceSettings = {
   target: null, tolerance: 30, numSamples: 50, removeGrid: false, showMask: false, snapEnabled: false,
   insideAxesOnly: false,
-}
-
-function getMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.'
 }
 
 export default function App() {
@@ -78,9 +72,18 @@ export default function App() {
       setSettings((current) => ({ ...current, target: null }))
       setMode('calibrate')
     } catch (error) {
-      showToast('error', getMessage(error))
+      showToast('error', api.getErrorMessage(error))
     } finally {
       setIsUploading(false)
+    }
+  }
+
+  async function handleLoadSample() {
+    try {
+      const response = await fetch(SAMPLE_IMAGE)
+      await handleUploadImage(new File([await response.blob()], 'sample_graph.png'))
+    } catch (error) {
+      showToast('error', api.getErrorMessage(error))
     }
   }
 
@@ -100,7 +103,7 @@ export default function App() {
       if (result.valid) showToast('success', 'Proje açıldı.')
       else showToast('error', `Proje açıldı, ancak: ${result.message}`)
     } catch (error) {
-      showToast('error', getMessage(error))
+      showToast('error', api.getErrorMessage(error))
     }
   }
 
@@ -119,6 +122,8 @@ export default function App() {
     const point = { id: crypto.randomUUID(), ...pendingAxis, real_x: realX, real_y: realY }
     commit((current) => setAxisPoints(current, (points) => [...points, point]))
     setPendingAxis(null)
+    // Üçüncü noktayla kalibrasyon tamamlanır, sıradaki adım renk seçmek
+    if (calibration.axis_points.length === 2) setMode('color_pick')
   }
 
   async function handleCurvePointClick(px: number, py: number) {
@@ -142,7 +147,7 @@ export default function App() {
         tolerance: settings.tolerance,
       })
     } catch (error) {
-      showToast('error', `Snap yapılamadı: ${getMessage(error)}`)
+      showToast('error', `Snap yapılamadı: ${api.getErrorMessage(error)}`)
       return { px, py }
     }
   }
@@ -153,7 +158,7 @@ export default function App() {
       const target = await api.pickColor(imageId, px, py)
       setSettings((current) => ({ ...current, target }))
     } catch (error) {
-      showToast('error', getMessage(error))
+      showToast('error', api.getErrorMessage(error))
     }
   }
 
@@ -182,6 +187,9 @@ export default function App() {
   function handleAddCurve() {
     const curve = createCurve(project.curves)
     commit((current) => ({ ...current, curves: [...current.curves, curve], active_curve_id: curve.id }))
+    // Yeni eğrinin rengi farklıdır, baştan seçilsin
+    setSettings((current) => ({ ...current, target: null }))
+    if (matrix) setMode('color_pick')
   }
 
   function handleDeleteCurve(curveId: string) {
@@ -213,7 +221,7 @@ export default function App() {
         roi: settings.insideAxesOnly ? getAxesArea(calibration.axis_points) : null,
       })
       if (traced.length === 0) {
-        showToast('error', 'Bu renkte eğri bulunamadı. Toleransı artırmayı deneyin.')
+        showToast('error', 'Bu renkte eğri bulunamadı. Gelişmiş ayarlardan toleransı artırmayı deneyin.')
         return
       }
 
@@ -228,7 +236,7 @@ export default function App() {
       })
       showToast('success', `${newPoints.length} nokta çıkarıldı.`)
     } catch (error) {
-      showToast('error', getMessage(error))
+      showToast('error', api.getErrorMessage(error))
     } finally {
       setIsTracing(false)
     }
@@ -241,7 +249,7 @@ export default function App() {
     try {
       await api.downloadExport(format, curves)
     } catch (error) {
-      showToast('error', getMessage(error))
+      showToast('error', api.getErrorMessage(error))
     }
   }
 
@@ -255,11 +263,15 @@ export default function App() {
     }
   }
 
-  const handleRequestProcess: PreviewModalProps['onRequestProcess'] = (operation, method, numPoints, windowSize) =>
-    api.processCurves({
-      curves: curves.filter((curve) => curve.visible),
-      operation, method, num_points: numPoints, window_size: windowSize,
-    })
+  // useCallback: pencere, bu fonksiyon değiştikçe veriyi yeniden istiyor
+  const handleRequestProcess = useCallback<PreviewModalProps['onRequestProcess']>(
+    (operation, method, numPoints, windowSize) =>
+      api.processCurves({
+        curves: curves.filter((curve) => curve.visible),
+        operation, method, num_points: numPoints, window_size: windowSize,
+      }),
+    [curves],
+  )
 
   // --- Klavye kısayolları ---
 
@@ -334,23 +346,39 @@ export default function App() {
           onAutoTrace={handleAutoTrace}
         />
 
-        <main className="min-w-0 flex-1" onPointerDownCapture={leaveTextInput}>
-          <GraphCanvas
-            imageUrl={imageId ? api.getImageUrl(imageId) : null}
-            maskOverlayBase64={mask}
+        <main className="flex min-w-0 flex-1 flex-col" onPointerDownCapture={leaveTextInput}>
+          <StepGuide
+            hasImage={imageId !== null}
+            axisPointCount={calibration.axis_points.length}
+            isCalibrated={matrix !== null}
+            calibrationError={calibrationError}
+            hasColor={settings.target !== null}
+            hasPoints={activeCurve !== undefined && activeCurve.points.length > 0}
             mode={mode}
-            axisPoints={calibration.axis_points}
-            curves={curves}
-            activeCurveId={activeCurveId}
-            zoomRequest={zoomRequest}
-            onAxisPointClick={(px, py) => setPendingAxis({ px, py })}
-            onCurvePointClick={handleCurvePointClick}
-            onColorPickClick={handleColorPickClick}
-            onPointMoved={handlePointMoved}
-            onPointDeleted={handlePointDeleted}
-            onCursorMove={setCursorPosition}
-            onImageLoaded={setImageElement}
+            isBusy={isUploading || isTracing}
+            onLoadSample={handleLoadSample}
+            onModeChange={setMode}
+            onAutoTrace={handleAutoTrace}
+            onOpenPreview={() => setIsPreviewOpen(true)}
           />
+          <div className="min-h-0 flex-1">
+            <GraphCanvas
+              imageUrl={imageId ? api.getImageUrl(imageId) : null}
+              maskOverlayBase64={mask}
+              mode={mode}
+              axisPoints={calibration.axis_points}
+              curves={curves}
+              activeCurveId={activeCurveId}
+              zoomRequest={zoomRequest}
+              onAxisPointClick={(px, py) => setPendingAxis({ px, py })}
+              onCurvePointClick={handleCurvePointClick}
+              onColorPickClick={handleColorPickClick}
+              onPointMoved={handlePointMoved}
+              onPointDeleted={handlePointDeleted}
+              onCursorMove={setCursorPosition}
+              onImageLoaded={setImageElement}
+            />
+          </div>
         </main>
 
         <DataPanel
@@ -381,100 +409,6 @@ export default function App() {
         onRequestProcess={handleRequestProcess}
       />
       <ToastList toasts={toasts} />
-    </div>
-  )
-}
-
-// --- App'e özel hook'lar ---
-
-// Eksenler değişince backend'den yeni dönüşüm matrisini alır
-function useCalibration(calibration: CalibrationConfig): CalibrationStatus {
-  const [status, setStatus] = useState(NOT_CALIBRATED)
-  const hasEnoughPoints = calibration.axis_points.length >= 3
-
-  useEffect(() => {
-    if (!hasEnoughPoints) return
-    let isStale = false
-
-    // Sürükleme sırasında her piksel için istek atmamak için kısa süre bekliyoruz
-    const timer = setTimeout(async () => {
-      let next: CalibrationStatus
-      try {
-        const result = await api.calibrateAndRecalculate(calibration, [])
-        next = { matrix: result.matrix_px_to_work, rmsError: result.rms_pixel_error, error: result.error_message }
-      } catch (error) {
-        next = { ...NOT_CALIBRATED, error: getMessage(error) }
-      }
-      if (!isStale) setStatus(next)
-    }, REQUEST_DELAY_MS)
-
-    return () => {
-      isStale = true
-      clearTimeout(timer)
-    }
-  }, [calibration, hasEnoughPoints])
-
-  return hasEnoughPoints ? status : NOT_CALIBRATED
-}
-
-// Maske önizlemesi açıkken renk veya ayar değiştikçe maskeyi yeniler
-function useMaskPreview(
-  imageId: string | null, settings: TraceSettings, showToast: (type: Toast['type'], message: string) => void,
-): string | null {
-  const [mask, setMask] = useState<{ imageId: string; png: string } | null>(null)
-  const { target, tolerance, removeGrid, showMask } = settings
-
-  useEffect(() => {
-    if (!imageId || !target || !showMask) return
-    let isStale = false
-
-    const timer = setTimeout(async () => {
-      try {
-        const png = await api.previewMask({
-          image_id: imageId, target_bgr: target.bgr, tolerance, remove_grid: removeGrid,
-        })
-        if (!isStale) setMask({ imageId, png })
-      } catch (error) {
-        if (!isStale) showToast('error', getMessage(error))
-      }
-    }, REQUEST_DELAY_MS)
-
-    return () => {
-      isStale = true
-      clearTimeout(timer)
-    }
-  }, [imageId, target, tolerance, removeGrid, showMask, showToast])
-
-  // Eski görselin maskesi yeni görselin üstünde görünmesin
-  return showMask && target && mask?.imageId === imageId ? mask.png : null
-}
-
-// Birkaç saniye görünüp kaybolan bildirimler
-function useToasts() {
-  const [toasts, setToasts] = useState<Toast[]>([])
-
-  const showToast = useCallback((type: Toast['type'], message: string) => {
-    const id = crypto.randomUUID()
-    setToasts((current) => [...current, { id, type, message }])
-    setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), TOAST_DURATION_MS)
-  }, [])
-
-  return { toasts, showToast }
-}
-
-function ToastList({ toasts }: { toasts: Toast[] }) {
-  return (
-    <div role="status" className="pointer-events-none fixed bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-      {toasts.map((toast) => (
-        <p
-          key={toast.id}
-          className={`rounded-md border bg-slate-800 px-4 py-2 text-sm shadow-lg ${
-            toast.type === 'error' ? 'border-rose-500/60 text-rose-200' : 'border-emerald-500/60 text-emerald-200'
-          }`}
-        >
-          {toast.message}
-        </p>
-      ))}
     </div>
   )
 }

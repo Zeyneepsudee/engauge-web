@@ -207,20 +207,6 @@ function TraceSection(props: ControlSidebarProps) {
         <span className="num w-16 text-xs text-slate-400">{settings.target?.hex ?? 'Seçilmedi'}</span>
       </div>
 
-      <Slider label="Tolerans" min={5} max={80} value={settings.tolerance}
-        onChange={(tolerance) => onSettingsChange({ tolerance })} />
-      <Slider label="Örnek sayısı" min={10} max={250} value={settings.numSamples}
-        onChange={(numSamples) => onSettingsChange({ numSamples })} />
-
-      <Toggle label="Grid Temizle" checked={settings.removeGrid}
-        onChange={(removeGrid) => onSettingsChange({ removeGrid })} />
-      <Toggle label="Sadece eksenlerin içini tara" checked={settings.insideAxesOnly}
-        onChange={(insideAxesOnly) => onSettingsChange({ insideAxesOnly })} />
-      <Toggle label="Maskeyi Önizle" checked={settings.showMask}
-        onChange={(showMask) => onSettingsChange({ showMask })} />
-      <Toggle label="Snap-to-Curve" checked={settings.snapEnabled}
-        onChange={(snapEnabled) => onSettingsChange({ snapEnabled })} />
-
       <button
         type="button"
         disabled={!hasImage || !settings.target || isTracing}
@@ -230,6 +216,24 @@ function TraceSection(props: ControlSidebarProps) {
         {isTracing ? <LoaderCircle size={15} className="animate-spin" /> : <WandSparkles size={15} />}
         {isTracing ? 'Çıkarılıyor…' : 'Otomatik Eğri Çıkar'}
       </button>
+
+      <details>
+        <summary className="cursor-pointer text-xs text-slate-300 hover:text-white">Gelişmiş ayarlar</summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <Slider label="Tolerans" min={5} max={80} value={settings.tolerance}
+            onChange={(tolerance) => onSettingsChange({ tolerance })} />
+          <Slider label="Örnek sayısı" min={10} max={250} value={settings.numSamples}
+            onChange={(numSamples) => onSettingsChange({ numSamples })} />
+          <Toggle label="Grid Temizle" checked={settings.removeGrid}
+            onChange={(removeGrid) => onSettingsChange({ removeGrid })} />
+          <Toggle label="Sadece eksenlerin içini tara" checked={settings.insideAxesOnly}
+            onChange={(insideAxesOnly) => onSettingsChange({ insideAxesOnly })} />
+          <Toggle label="Maskeyi Önizle" checked={settings.showMask}
+            onChange={(showMask) => onSettingsChange({ showMask })} />
+          <Toggle label="Snap-to-Curve" checked={settings.snapEnabled}
+            onChange={(snapEnabled) => onSettingsChange({ snapEnabled })} />
+        </div>
+      </details>
     </Section>
   )
 }

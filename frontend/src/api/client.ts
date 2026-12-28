@@ -45,6 +45,10 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return response.json()
 }
 
+export function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.'
+}
+
 // Tarayıcıya dosya indirtir
 export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
