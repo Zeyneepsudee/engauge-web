@@ -6,6 +6,7 @@ from app.vision.preprocessor import GRAY_CHROMA, remove_gridlines, to_lab
 
 MIN_AXIS_RATIO = 0.5  # görselin yarısından uzun düz çizgi eksen sayılır
 SMALL_GAP = 10  # noktalı çizgilerdeki gibi küçük dikey boşluklar (piksel)
+MAX_THICKNESS = 0.1  # görsel yüksekliğinin %10'undan kalın şekil çizgi değildir
 MAX_RIVAL_RATIO = 0.5  # sütunların yarısından çoğunda aynı renkten başka çizgi varsa sonuç şüphelidir
 JUMP_PENALTY = 10  # her sıçrama güven puanını bu kadar düşürür
 MAX_SLOPE = 5  # kesik çizginin boşluğunda eğri sütun başına en çok bu kadar kayabilir
@@ -85,6 +86,11 @@ def find_smoothest_path(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.nd
 # Güven puanı (0-100): çizginin yüzde kaçı görselde gerçekten görünüyor?
 # Yol sıçradıysa veya aynı renkte başka çizgiler varsa yanlış çizgi izlenmiş olabilir, puan düşer.
 def compute_confidence(mask: np.ndarray, xs: np.ndarray, tops: np.ndarray, bottoms: np.ndarray) -> int:
+    # Tolerans çok yüksekse zemin de boyanır, bulunan şey artık çizgi değildir
+    thickness = np.median(bottoms - tops + 1)
+    if thickness > MAX_THICKNESS * mask.shape[0]:
+        return 0
+
     visible_ratio = len(xs) / (xs[-1] - xs[0] + 1)
     gaps = np.maximum(tops[1:] - bottoms[:-1], tops[:-1] - bottoms[1:]) - 1
     empty = np.diff(xs) - 1
@@ -92,7 +98,7 @@ def compute_confidence(mask: np.ndarray, xs: np.ndarray, tops: np.ndarray, botto
     score = 100 * visible_ratio - JUMP_PENALTY * int(jump_count)
 
     # Sütunda eğriye yakın kalınlıkta ikinci bir parça varsa eğrinin rakibi vardır
-    min_height = np.median(bottoms - tops + 1) / 2
+    min_height = thickness / 2
     rival_count = 0
     for x in xs:
         starts, ends = find_runs(mask[:, x])

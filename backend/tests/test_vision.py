@@ -277,6 +277,10 @@ def test_confidence_drops_when_grid_has_same_color():
     assert trace_curve(image, BLUE)[1] < 30
 
 
+def test_confidence_is_zero_when_everything_is_selected():
+    assert trace_curve(make_graph(), BLUE, tolerance=200)[1] == 0
+
+
 def test_find_curves_and_clean_image_endpoints(image_id):
     curves = client.post("/api/vision/find-curves", json={"image_id": image_id}).json()["curves"]
     assert len(curves) == 1 and len(curves[0]["points"]) == 50
