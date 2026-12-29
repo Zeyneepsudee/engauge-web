@@ -177,3 +177,22 @@ class ProcessedCurve(BaseModel):
 
 class ExportProcessResponse(BaseModel):
     curves: list[ProcessedCurve]
+
+
+class FormulaRequest(BaseModel):
+    curves: list[CurveSeries]
+    x_scale: AxisScale = AxisScale.LINEAR
+    y_scale: AxisScale = AxisScale.LINEAR
+
+
+# Eğriye uyan yaklaşık formül (basit bir formül bulunamadıysa None)
+class CurveFormula(BaseModel):
+    id: str
+    name: str
+    color_hex: str
+    formula: str | None = None
+    r_squared: float | None = None
+
+
+class FormulaResponse(BaseModel):
+    formulas: list[CurveFormula]

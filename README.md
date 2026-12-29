@@ -6,11 +6,13 @@ Grafik resimlerini sayılara çeviren web uygulaması. Bir grafiğin görselini 
 
 ## Özellikler
 
+- **Dosya türleri:** PNG, JPG, BMP, WEBP, TIFF ve PDF (ilk sayfa).
 - **Eksen kalibrasyonu:** Pikselleri gerçek değerlere çevirir. Doğrusal ve logaritmik eksenlerde, eğik taranmış grafiklerde de çalışır.
 - **Otomatik eğri çıkarma:** Seçilen renkteki eğriyi bulup noktalarını çıkarır.
 - **Elle düzenleme:** Nokta ekleme, sürükleme, silme ve geri alma. Eklenen nokta istenirse en yakın eğriye yapışır.
 - **Izgara temizleme:** Arka plandaki kareli çizgileri siler.
 - **Önizleme:** Çıkan noktaları grafik olarak çizer, interpolasyon ve yumuşatma uygular.
+- **Yaklaşık formül:** Grafiğin üstünde eğriye uyan doğru, parabol, kübik, üstel, doğal logaritma veya sinüs formülünü gösterir.
 - **Dışa aktarma:** Excel, CSV, JSON ve panoya kopyalama.
 - **Proje kaydetme:** Çalışma `.json` olarak kaydedilip aynı bilgisayarda yeniden açılabilir.
 

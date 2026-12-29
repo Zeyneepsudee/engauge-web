@@ -1,8 +1,15 @@
 from fastapi import APIRouter, HTTPException, Response
 
 from app.export.exporters import export_csv_bytes, export_excel_bytes, export_json_bytes
+from app.export.fitting import fit_curve
 from app.export.processor import process_curves
-from app.models import ExportProcessRequest, ExportProcessResponse, ExportRequest
+from app.models import (
+    ExportProcessRequest,
+    ExportProcessResponse,
+    ExportRequest,
+    FormulaRequest,
+    FormulaResponse,
+)
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -22,6 +29,13 @@ def process_export_curves(request: ExportProcessRequest) -> ExportProcessRespons
         raise HTTPException(status_code=400, detail=str(error)) from error
 
     return ExportProcessResponse(curves=processed)
+
+
+@router.post("/formula")
+def find_formulas(request: FormulaRequest) -> FormulaResponse:
+    """Her eğri için yaklaşık formül bulur."""
+    formulas = [fit_curve(curve, request.x_scale, request.y_scale) for curve in request.curves]
+    return FormulaResponse(formulas=formulas)
 
 
 @router.post("/csv")

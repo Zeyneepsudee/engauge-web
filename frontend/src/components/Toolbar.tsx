@@ -27,7 +27,7 @@ export default function Toolbar(props: ToolbarProps) {
       <h1 className="text-sm font-semibold whitespace-nowrap">Engauge Studio</h1>
 
       <FileButton
-        accept="image/png,image/jpeg,image/bmp,image/webp"
+        accept="image/png,image/jpeg,image/bmp,image/webp,image/tiff,application/pdf"
         disabled={props.isUploading}
         onSelect={props.onUploadImage}
       >
