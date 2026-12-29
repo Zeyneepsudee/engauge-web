@@ -24,16 +24,12 @@ def pick_color_bgr(img_bgr: np.ndarray, px: int, py: int, radius: int = 2) -> tu
     area = (slice(top, py + search_radius + 1), slice(left, px + search_radius + 1))
     background = get_background_bgr(img_bgr)
 
-    # Önce ızgarasız görselde ara. Orada çizgi yoksa asıl görsele bak (soluk çizgi olabilir)
-    for image in (remove_gridlines(img_bgr), img_bgr):
-        window = image[area]
-        contrast = color_distance(window, background)
-        is_line = contrast > BACKGROUND_DISTANCE
-        if is_line.any():
-            break
-    else:
-        b, g, r = img_bgr[py, px]
-        return int(b), int(g), int(r)
+    # Izgara çizgisi eğri sanılmasın diye ızgarasız görselde arıyoruz
+    window = remove_gridlines(img_bgr)[area]
+    contrast = color_distance(window, background)
+    is_line = contrast > BACKGROUND_DISTANCE
+    if not is_line.any():
+        return background  # yakında çizgi yok
 
     # Tıklanan yere en yakın çizgi pikseli
     rows, cols = np.indices(contrast.shape)

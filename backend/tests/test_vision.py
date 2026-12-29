@@ -218,3 +218,10 @@ def test_pick_color_ignores_gridline():
     y = round(float(sine_y(100)))
     assert image[y - 6, 100].tolist() == list(GRID)
     assert pick_color_bgr(image, 100, y - 6) == pytest.approx(BLUE, abs=5)
+
+
+def test_pick_color_far_from_curve_returns_background():
+    # Yakında eğri yoksa ızgaranın rengi değil zemin rengi dönmeli
+    image = make_graph()
+    assert image[50, 320].tolist() == list(GRID)
+    assert pick_color_bgr(image, 320, 50) == (255, 255, 255)
