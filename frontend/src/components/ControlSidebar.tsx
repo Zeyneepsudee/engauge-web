@@ -1,7 +1,7 @@
 import { Eye, EyeOff, Pipette, Plus, Trash2 } from 'lucide-react'
 import type { AxisScale, BGR, CalibrationConfig, CurveSeries } from '../types/api'
 import { useCursorPosition } from '../utils/cursorStore'
-import { formatNumber, pixelToReal } from '../utils/project'
+import { formatNumber, LOW_CONFIDENCE, pixelToReal } from '../utils/project'
 import MagnifierLoupe from './MagnifierLoupe'
 
 // Seçilen çizginin görseldeki rengi
@@ -27,6 +27,7 @@ interface ControlSidebarProps {
   activeCurveId: string | null
   settings: TraceSettings
   lineColor: LineColor | null
+  confidences: Record<string, number>
   isPickingColor: boolean
   onScaleChange: (axis: 'x_scale' | 'y_scale', scale: AxisScale) => void
   onClearAxes: () => void
@@ -161,6 +162,14 @@ function CurvesSection(props: ControlSidebarProps) {
               onChange={(event) => props.onUpdateCurve(curve.id, { name: event.target.value })}
               className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm hover:bg-paper focus:bg-paper"
             />
+            {curve.id in props.confidences && curve.points.some((point) => point.is_auto) && (
+              <span
+                data-tip="Güven puanı: çizginin ne kadarı resimde net görüldü. Düşükse noktaları kontrol et."
+                className={`num text-sm ${props.confidences[curve.id] < LOW_CONFIDENCE ? 'text-warning' : 'text-accent'}`}
+              >
+                %{props.confidences[curve.id]}
+              </span>
+            )}
             <span className="num text-sm text-muted" data-tip="Bu çizgideki nokta sayısı.">{curve.points.length}</span>
             <button
               type="button"
@@ -227,7 +236,7 @@ function TraceSection(props: ControlSidebarProps) {
         onChange={(tolerance) => onSettingsChange({ tolerance })} />
       <Slider label="Nokta sayısı" tip="Çizgi üzerinde en fazla kaç nokta bulunacağını belirler." min={10} max={250} value={settings.numSamples}
         onChange={(numSamples) => onSettingsChange({ numSamples })} />
-      <Toggle label="Kareli zemini yok say" tip="Arka plandaki ızgara çizgileri noktalara karışıyorsa aç." checked={settings.removeGrid}
+      <Toggle label="Kareli zemini yok say" tip="Arka plandaki kareleri siler, noktalar karelere kaymaz. Soluk çizgin de silindiyse kapat." checked={settings.removeGrid}
         onChange={(removeGrid) => onSettingsChange({ removeGrid })} />
       <Toggle label="Sadece eksenlerin içine bak" tip="Başlık veya açıklama kutusundaki aynı renkler karışıyorsa aç." checked={settings.insideAxesOnly}
         onChange={(insideAxesOnly) => onSettingsChange({ insideAxesOnly })} />

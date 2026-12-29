@@ -7,12 +7,14 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.vision.color_filter import bgr_to_hex, create_color_mask, mask_to_base64_rgba_png, pick_color_bgr
-from app.vision.curve_tracer import auto_trace_curve, snap_to_curve
+from app.vision.curve_finder import find_curves
+from app.vision.curve_tracer import auto_trace_curve, snap_to_curve, trace_curve
 from app.vision.preprocessor import load_image_bgr, remove_gridlines
 
 client = TestClient(app)
 
 BLUE = (200, 80, 30)  # BGR
+RED = (40, 40, 220)
 BLACK = (0, 0, 0)
 GRID = (200, 200, 200)
 WIDTH, HEIGHT = 600, 400
@@ -232,3 +234,54 @@ def test_pick_color_far_from_curve_returns_background():
     image = make_graph()
     assert image[50, 320].tolist() == list(GRID)
     assert pick_color_bgr(image, 320, 50) == (255, 255, 255)
+
+
+# Mavi sinüsün üstüne kırmızı düz bir çizgi ekler
+def make_two_curve_graph():
+    image = make_graph()
+    cv2.line(image, (50, 380), (550, 330), RED, 3, cv2.LINE_AA)
+    return image
+
+
+def test_find_curves_finds_each_color():
+    sine, line = find_curves(make_two_curve_graph())
+    assert sine.bgr == pytest.approx(BLUE, abs=5)
+    assert line.bgr == pytest.approx(RED, abs=5)
+    assert max_error(sine.points) < 1.5
+    assert min(sine.confidence, line.confidence) > 95
+
+
+def test_find_curves_skips_colored_title():
+    image = make_graph()
+    cv2.putText(image, "KIRMIZI BIR BASLIK", (60, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.4, RED, 2)
+    found = find_curves(image, axes_area=(50, 60, 550, 390))
+    assert [curve.bgr for curve in found] == [pytest.approx(BLUE, abs=5)]
+
+
+def test_find_curves_ignores_black_lines():
+    assert find_curves(make_graph(BLACK)) == []
+
+
+def test_confidence_drops_when_curve_is_hidden():
+    image = make_graph()
+    assert trace_curve(image, BLUE)[1] > 95
+    image[:, 250:350] = 255  # eğrinin 100 / 500 kadarını sil
+    assert trace_curve(image, BLUE)[1] == pytest.approx(80, abs=2)
+
+
+def test_confidence_drops_when_grid_has_same_color():
+    # Izgara eğriyle aynı renkteyse hangisinin eğri olduğu belli değildir
+    image = make_graph()
+    for y in range(50, HEIGHT, 50):
+        cv2.line(image, (0, y), (WIDTH - 1, y), BLUE, 3)
+    assert trace_curve(image, BLUE)[1] < 30
+
+
+def test_find_curves_and_clean_image_endpoints(image_id):
+    curves = client.post("/api/vision/find-curves", json={"image_id": image_id}).json()["curves"]
+    assert len(curves) == 1 and len(curves[0]["points"]) == 50
+
+    response = client.get(f"/api/vision/clean-image/{image_id}")
+    image = cv2.imdecode(np.frombuffer(response.content, np.uint8), cv2.IMREAD_COLOR)
+    assert image[25, 300].tolist() == [255, 255, 255]  # burada ızgara vardı
+    assert client.get("/api/vision/clean-image/yok").status_code == 404

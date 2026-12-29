@@ -147,6 +147,19 @@ export interface AutoTraceRequest {
 
 export interface AutoTraceResponse {
   points: PixelPoint[];
+  confidence: number; // 0-100
+}
+
+export interface FindCurvesRequest {
+  image_id: string;
+  tolerance: number;
+  num_samples: number;
+  axes_area: [number, number, number, number] | null;
+  inside_axes_only: boolean;
+}
+
+export interface FoundCurve extends AutoTraceResponse, PickColorResponse {
+  tolerance: number;
 }
 
 export interface SnapRequest {
@@ -193,6 +206,7 @@ export type PointKind = "axis" | "curve";
 export interface GraphCanvasProps {
   imageUrl: string | null;
   maskOverlayBase64: string | null;
+  cleanImageUrl: string | null; // ızgarası silinmiş görsel
   mode: InteractionMode;
   axisPoints: AxisPoint[];
   curves: CurveSeries[];

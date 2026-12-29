@@ -1,6 +1,6 @@
 import type {
   AutoTraceRequest, AutoTraceResponse, CalibrateResponse, CalibrationConfig, CurveFormula, CurveSeries, ExportFormat,
-  ExportProcessRequest, ExportProcessResponse, FoundGraph, ImageUploadResponse, PickColorResponse, PixelPoint,
+  ExportProcessRequest, ExportProcessResponse, FindCurvesRequest, FoundCurve, FoundGraph, ImageUploadResponse, PickColorResponse,
   PreviewMaskRequest, PreviewMaskResponse, ProcessedCurve, ProjectState, ProjectValidateResponse,
   SnapRequest, SnapResponse,
 } from '../types/api'
@@ -100,9 +100,18 @@ export async function previewMask(params: PreviewMaskRequest): Promise<string> {
   return result.mask_png_base64
 }
 
-export async function autoTrace(params: AutoTraceRequest): Promise<PixelPoint[]> {
-  const result = await postJson<AutoTraceResponse>('/api/vision/auto-trace', params)
-  return result.points
+export function autoTrace(params: AutoTraceRequest) {
+  return postJson<AutoTraceResponse>('/api/vision/auto-trace', params)
+}
+
+export async function findCurves(params: FindCurvesRequest): Promise<FoundCurve[]> {
+  const result = await postJson<{ curves: FoundCurve[] }>('/api/vision/find-curves', params)
+  return result.curves
+}
+
+// Izgarası silinmiş görselin adresi
+export function getCleanImageUrl(imageId: string): string {
+  return `${BASE_URL}/api/vision/clean-image/${encodeURIComponent(imageId)}`
 }
 
 export function snapToCurve(params: SnapRequest) {
