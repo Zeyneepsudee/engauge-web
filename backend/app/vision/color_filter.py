@@ -3,38 +3,52 @@ import base64
 import cv2
 import numpy as np
 
-from app.vision.preprocessor import color_distance, get_background_bgr
+from app.vision.preprocessor import color_distance, get_background_bgr, remove_gridlines
 
 BACKGROUND_DISTANCE = 12  # arka plana bundan yakın renkler arka plan sayılır
-PIXEL_PENALTY = 15  # tıklanan yerden uzaklaşan her piksel için ceza
+SEARCH_RATIO = 0.008  # çizgi, görselin uzun kenarının bu oranı kadar uzakta aranır
+PIXEL_PENALTY = 15  # çizgiden uzaklaşan her piksel için ceza
 SAME_COLOR_DISTANCE = 15
 MIN_BLOB_AREA = 4  # bundan küçük lekeler gürültüdür
 MASK_RGBA = (34, 211, 238, 150)  # yarı saydam cyan
 
 
-# Tıklanan yerin çevresinden çizginin gerçek rengini seçer
+# Tıklanan yere en yakın çizginin gerçek rengini seçer
 def pick_color_bgr(img_bgr: np.ndarray, px: int, py: int, radius: int = 2) -> tuple[int, int, int]:
     height, width = img_bgr.shape[:2]
     px, py = min(max(px, 0), width - 1), min(max(py, 0), height - 1)
-    top, left = max(py - radius, 0), max(px - radius, 0)
-    window = img_bgr[top:py + radius + 1, left:px + radius + 1]
 
-    # Pencerede çizgi yoksa tıklanan pikselin rengini dön
-    contrast = color_distance(window, get_background_bgr(img_bgr))
-    is_line = contrast > BACKGROUND_DISTANCE
-    if not is_line.any():
+    # Tıklama çizgiyi biraz kaçırabilir, bu yüzden çevresine de bakıyoruz
+    search_radius = max(radius, round(max(height, width) * SEARCH_RATIO))
+    top, left = max(py - search_radius, 0), max(px - search_radius, 0)
+    area = (slice(top, py + search_radius + 1), slice(left, px + search_radius + 1))
+    background = get_background_bgr(img_bgr)
+
+    # Önce ızgarasız görselde ara. Orada çizgi yoksa asıl görsele bak (soluk çizgi olabilir)
+    for image in (remove_gridlines(img_bgr), img_bgr):
+        window = image[area]
+        contrast = color_distance(window, background)
+        is_line = contrast > BACKGROUND_DISTANCE
+        if is_line.any():
+            break
+    else:
         b, g, r = img_bgr[py, px]
         return int(b), int(g), int(r)
 
-    # Çizginin kenarları arka planla karışıp soluklaşır. Bu yüzden hem arka plandan
-    # en farklı hem de tıklanan yere en yakın pikseli arıyoruz.
+    # Tıklanan yere en yakın çizgi pikseli
     rows, cols = np.indices(contrast.shape)
-    click_distance = np.hypot(rows + top - py, cols + left - px)
-    score = np.where(is_line, contrast - PIXEL_PENALTY * click_distance, -np.inf)
+    click_distance = np.where(is_line, np.hypot(rows + top - py, cols + left - px), np.inf)
+    row, col = np.unravel_index(click_distance.argmin(), contrast.shape)
+
+    # Çizginin kenarları arka planla karışıp soluklaşır. Bu yüzden o pikselin
+    # çevresinde hem arka plandan en farklı hem de en yakın olanı arıyoruz.
+    line_distance = np.hypot(rows - row, cols - col)
+    is_near = is_line & (line_distance <= max(radius, 1))
+    score = np.where(is_near, contrast - PIXEL_PENALTY * line_distance, -np.inf)
     best = window[np.unravel_index(score.argmax(), score.shape)]
 
     # Tek piksele güvenmek yerine ona benzeyenlerin medyanını alıyoruz
-    similar = window[is_line & (color_distance(window, best) < SAME_COLOR_DISTANCE)]
+    similar = window[is_near & (color_distance(window, best) < SAME_COLOR_DISTANCE)]
     b, g, r = np.median(similar, axis=0)
     return int(b), int(g), int(r)
 

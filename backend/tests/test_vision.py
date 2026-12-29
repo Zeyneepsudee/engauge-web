@@ -79,10 +79,18 @@ def test_remove_gridlines_keeps_curve():
 
 
 # Çizginin üstüne, kenarına ve hemen yanına tıklamak aynı rengi vermeli
-@pytest.mark.parametrize("offset", [0, 2, 3])
+@pytest.mark.parametrize("offset", [0, 2, 3, 6, -6])
 def test_pick_color(offset):
     color = pick_color_bgr(make_graph(), 144, round(float(sine_y(144))) + offset)
     assert color == pytest.approx(BLUE, abs=5)
+
+
+def test_pick_color_ignores_gridline():
+    # Tıklanan yer ızgara çizgisinin üstünde, eğri birkaç piksel altta
+    image = make_graph()
+    y = round(float(sine_y(100)))
+    assert image[y - 6, 100].tolist() == list(GRID)
+    assert pick_color_bgr(image, 100, y - 6) == pytest.approx(BLUE, abs=5)
 
 
 def test_bgr_to_hex():
