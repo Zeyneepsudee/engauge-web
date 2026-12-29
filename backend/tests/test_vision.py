@@ -79,7 +79,7 @@ def test_remove_gridlines_keeps_curve():
 
 
 # Çizginin üstüne, kenarına ve hemen yanına tıklamak aynı rengi vermeli
-@pytest.mark.parametrize("offset", [0, 2, 3])
+@pytest.mark.parametrize("offset", [0, 2, 3, 6, -6])
 def test_pick_color(offset):
     color = pick_color_bgr(make_graph(), 144, round(float(sine_y(144))) + offset)
     assert color == pytest.approx(BLUE, abs=5)
@@ -217,3 +217,18 @@ def test_vision_endpoints(image_id):
 ])
 def test_missing_image_returns_404(path, extra):
     assert client.post(f"/api/vision/{path}", json={"image_id": "yok", **extra}).status_code == 404
+
+
+def test_pick_color_ignores_gridline():
+    # Tıklanan yer ızgara çizgisinin üstünde, eğri birkaç piksel altta
+    image = make_graph()
+    y = round(float(sine_y(100)))
+    assert image[y - 6, 100].tolist() == list(GRID)
+    assert pick_color_bgr(image, 100, y - 6) == pytest.approx(BLUE, abs=5)
+
+
+def test_pick_color_far_from_curve_returns_background():
+    # Yakında eğri yoksa ızgaranın rengi değil zemin rengi dönmeli
+    image = make_graph()
+    assert image[50, 320].tolist() == list(GRID)
+    assert pick_color_bgr(image, 320, 50) == (255, 255, 255)
