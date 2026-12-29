@@ -44,13 +44,14 @@ Komut eksik paketleri kurar, backend'i ve frontend'i birlikte başlatır. İlk �
 
 ## Kullanım
 
-1. **Görsel yükle** veya **Örnek grafikle dene**'ye bas.
-2. Eksenlerde değeri yazan 3 noktaya tıkla ve değerlerini gir. Örnek grafikte: sol alt (0, 0), sağ alt (10, 0), sol üst (0, 30).
-3. Çıkarmak istediğin eğrinin üzerine tıkla.
-4. **Eğriyi çıkar**'a bas.
-5. Sağ panelden indir.
+Ekranın üstündeki rehber sıradaki adımı gösterir:
 
-Eksen 1, 10, 100 diye artıyorsa sol panelden **Log10** seç.
+1. **Resim Seç** veya **Örnek grafikle dene**'ye bas.
+2. Eksenlerde değeri yazan 3 noktaya tıkla ve değerlerini gir. Örnek grafikte: sol alt (0, 0), sağ alt (10, 0), sol üst (0, 30). Eksen 1, 10, 100 diye artıyorsa yanındaki kutuyu işaretle.
+3. Sayılara çevirmek istediğin çizginin üstüne tıkla, noktalar kendiliğinden çıkar.
+4. **Excel indir**'e bas. CSV ve JSON için sağdaki tablonun altındaki düğmeleri kullan.
+
+Tam yerine tıklamak için nokta seçerken imlecin yanında büyüteç çıkar. Grafiğin sağ üstündeki düğmelerle de yakınlaştırılır, tutup çekerek kaydırılır. Farenle bir düğmenin üstüne gelince ne işe yaradığı yazar.
 
 ## Nasıl çalışır?
 

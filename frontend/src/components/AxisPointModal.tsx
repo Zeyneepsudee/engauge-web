@@ -16,7 +16,7 @@ export default function AxisPointModal(props: AxisPointModalProps) {
   return <ModalForm key={`${props.pointIndex}-${props.px}-${props.py}`} {...props} />;
 }
 
-function ModalForm({ px, py, pointIndex, onConfirm, onCancel }: AxisPointModalProps) {
+function ModalForm({ pointIndex, onConfirm, onCancel }: AxisPointModalProps) {
   const [xText, setXText] = useState("");
   const [yText, setYText] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -41,7 +41,7 @@ function ModalForm({ px, py, pointIndex, onConfirm, onCancel }: AxisPointModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/40 p-4">
       <form
         role="dialog"
         aria-modal="true"
@@ -51,22 +51,22 @@ function ModalForm({ px, py, pointIndex, onConfirm, onCancel }: AxisPointModalPr
         className="w-full max-w-sm rounded-lg border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl"
       >
         <h2 id="axis-modal-title" className="text-base font-semibold">
-          {pointIndex + 1}. eksen noktası
+          {pointIndex + 1}. nokta: Tıkladığın yerin değeri ne?
         </h2>
-        <p className="mt-1 text-sm text-slate-400 tabular-nums">
-          Piksel: ({px.toFixed(1)}, {py.toFixed(1)})
+        <p className="mt-1 text-sm text-slate-400">
+          Eksenlerde yazan sayılara bakıp ikisini de gir.
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <NumberField
-            label="Gerçek X"
+            label="X (alttaki eksen)"
             text={xText}
             onChange={setXText}
             invalid={submitted && realX === null}
             autoFocus
           />
           <NumberField
-            label="Gerçek Y"
+            label="Y (soldaki eksen)"
             text={yText}
             onChange={setYText}
             invalid={submitted && realY === null}

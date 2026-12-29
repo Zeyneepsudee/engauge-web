@@ -185,12 +185,6 @@ export interface ExportProcessResponse {
 
 export type PointKind = "axis" | "curve";
 
-// seq her istekte artırılır; aynı düğmeye tekrar basıldığı böyle anlaşılır
-export interface ZoomRequest {
-  action: "in" | "out" | "fit";
-  seq: number;
-}
-
 export interface GraphCanvasProps {
   imageUrl: string | null;
   maskOverlayBase64: string | null;
@@ -198,7 +192,6 @@ export interface GraphCanvasProps {
   axisPoints: AxisPoint[];
   curves: CurveSeries[];
   activeCurveId: string | null;
-  zoomRequest: ZoomRequest | null;
   onAxisPointClick: (px: number, py: number) => void;
   onCurvePointClick: (px: number, py: number) => void;
   onColorPickClick: (px: number, py: number) => void;

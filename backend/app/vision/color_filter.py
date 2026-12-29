@@ -39,6 +39,12 @@ def pick_color_bgr(img_bgr: np.ndarray, px: int, py: int, radius: int = 2) -> tu
     return int(b), int(g), int(r)
 
 
+# Renk görselin zemin rengiyle aynıysa True döner
+def is_background(img_bgr: np.ndarray, bgr: tuple[int, int, int]) -> bool:
+    background = np.array([[get_background_bgr(img_bgr)]], np.uint8)
+    return bool(color_distance(background, bgr)[0, 0] <= BACKGROUND_DISTANCE)
+
+
 def bgr_to_hex(bgr: tuple[int, int, int]) -> str:
     b, g, r = bgr
     return f"#{r:02x}{g:02x}{b:02x}"

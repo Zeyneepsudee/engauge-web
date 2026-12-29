@@ -4,13 +4,13 @@ const CURVE_COLORS = ['#22c55e', '#38bdf8', '#f97316', '#e879f9', '#facc15', '#f
 
 // --- Oluşturma ---
 
-// Kullanılmayan ilk "Eğri N" adını ve sıradaki rengi verir
+// Kullanılmayan ilk "Çizgi N" adını ve sıradaki rengi verir
 export function createCurve(existing: CurveSeries[] = []): CurveSeries {
   let number = existing.length + 1
-  while (existing.some((curve) => curve.name === `Eğri ${number}`)) number++
+  while (existing.some((curve) => curve.name === `Çizgi ${number}`)) number++
   return {
     id: crypto.randomUUID(),
-    name: `Eğri ${number}`,
+    name: `Çizgi ${number}`,
     color_hex: CURVE_COLORS[(number - 1) % CURVE_COLORS.length],
     visible: true,
     points: [],

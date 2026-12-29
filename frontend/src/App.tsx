@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api/client'
 import AxisPointModal from './components/AxisPointModal'
 import ControlSidebar from './components/ControlSidebar'
-import type { TraceSettings } from './components/ControlSidebar'
+import type { LineColor, TraceSettings } from './components/ControlSidebar'
 import DataPanel from './components/DataPanel'
 import FormulaList from './components/FormulaList'
 import GraphCanvas from './components/GraphCanvas'
@@ -10,11 +10,12 @@ import PreviewModal from './components/PreviewModal'
 import StepGuide from './components/StepGuide'
 import ToastList from './components/ToastList'
 import Toolbar from './components/Toolbar'
+import Tooltip from './components/Tooltip'
 import { useCalibration } from './hooks/useCalibration'
 import { useHistory } from './hooks/useHistory'
 import { useMaskPreview } from './hooks/useMaskPreview'
 import { useToasts } from './hooks/useToasts'
-import type { ExportFormat, GraphCanvasProps, InteractionMode, PreviewModalProps } from './types/api'
+import type { AxisScale, ExportFormat, GraphCanvasProps, InteractionMode, PreviewModalProps } from './types/api'
 import { setCursorPosition } from './utils/cursorStore'
 import { MODES } from './utils/modes'
 import {
@@ -22,10 +23,11 @@ import {
 } from './utils/project'
 
 const SNAP_RADIUS = 12
+const RETRACE_DELAY_MS = 80
 const SAMPLE_IMAGE = '/sample_graph.png'
 
 const INITIAL_SETTINGS: TraceSettings = {
-  target: null, tolerance: 30, numSamples: 50, removeGrid: false, showMask: false, snapEnabled: false,
+  tolerance: 30, numSamples: 50, removeGrid: false, showMask: false, snapEnabled: false,
   insideAxesOnly: false,
 }
 
@@ -36,18 +38,22 @@ export default function App() {
   // Geri alınmayan arayüz durumu
   const [mode, setMode] = useState<InteractionMode>('pan')
   const [settings, setSettings] = useState(INITIAL_SETTINGS)
-  const [zoomRequest, setZoomRequest] = useState<GraphCanvasProps['zoomRequest']>(null)
+  const [lineColors, setLineColors] = useState<Record<string, LineColor>>({}) // her çizginin seçilen rengi
   const [imageElement, setImageElement] = useState<HTMLImageElement | null>(null)
   const [pendingAxis, setPendingAxis] = useState<{ px: number; py: number } | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [isTracing, setIsTracing] = useState(false)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true)
+  const retraceTimer = useRef(0)
+  const lastTraceId = useRef(0)
 
   const { toasts, showToast } = useToasts()
   const { image_id: imageId, calibration, active_curve_id: activeCurveId } = project
 
   const { matrix, rmsError, error: calibrationError } = useCalibration(calibration)
-  const mask = useMaskPreview(imageId, settings, showToast)
+  const lineColor = (activeCurveId && lineColors[activeCurveId]) || null
+  const mask = useMaskPreview(imageId, lineColor, settings, showToast)
 
   // Gerçek değerleri matristen hesaplıyoruz; her nokta hareketinde sunucuya gitmiyoruz
   const curves = useMemo(
@@ -55,6 +61,7 @@ export default function App() {
     [project.curves, matrix, calibration],
   )
   const activeCurve = curves.find((curve) => curve.id === activeCurveId)
+  const hasPoints = curves.some((curve) => curve.points.length > 0)
 
   // --- Dosya işlemleri ---
 
@@ -70,7 +77,6 @@ export default function App() {
         image_width: image.width,
         image_height: image.height,
       }))
-      setSettings((current) => ({ ...current, target: null }))
       setMode('calibrate')
     } catch (error) {
       showToast('error', api.getErrorMessage(error))
@@ -98,7 +104,6 @@ export default function App() {
       const loaded = parseProject(await file.text())
       const result = await api.validateProject(loaded)
       commit(() => loaded)
-      setSettings((current) => ({ ...current, target: null }))
 
       // Kalibrasyonu yarım kalmış proje de açılabilir; kullanıcıya eksiği söylüyoruz
       if (result.valid) showToast('success', 'Proje açıldı.')
@@ -123,8 +128,17 @@ export default function App() {
     const point = { id: crypto.randomUUID(), ...pendingAxis, real_x: realX, real_y: realY }
     commit((current) => setAxisPoints(current, (points) => [...points, point]))
     setPendingAxis(null)
-    // Üçüncü noktayla kalibrasyon tamamlanır, sıradaki adım renk seçmek
+    // Üçüncü noktayla kalibrasyon tamamlanır, sıradaki adım çizgiyi seçmek
     if (calibration.axis_points.length === 2) setMode('color_pick')
+  }
+
+  function handleRestartAxes() {
+    commit((current) => setAxisPoints(current, () => []))
+    setMode('calibrate')
+  }
+
+  function handleScaleChange(axis: 'x_scale' | 'y_scale', scale: AxisScale) {
+    commit((current) => ({ ...current, calibration: { ...current.calibration, [axis]: scale } }))
   }
 
   async function handleCurvePointClick(px: number, py: number) {
@@ -143,7 +157,7 @@ export default function App() {
     try {
       return await api.snapToCurve({
         image_id: imageId, px, py,
-        target_bgr: settings.target?.bgr ?? null,
+        target_bgr: lineColor?.bgr ?? null,
         search_radius: SNAP_RADIUS,
         tolerance: settings.tolerance,
       })
@@ -154,10 +168,11 @@ export default function App() {
   }
 
   async function handleColorPickClick(px: number, py: number) {
-    if (!imageId) return
+    if (!imageId || !activeCurveId) return
     try {
-      const target = await api.pickColor(imageId, px, py)
-      setSettings((current) => ({ ...current, target }))
+      const color = await api.pickColor(imageId, px, py)
+      setLineColors((current) => ({ ...current, [activeCurveId]: color }))
+      await traceCurve(color, settings)
     } catch (error) {
       showToast('error', api.getErrorMessage(error))
     }
@@ -188,8 +203,6 @@ export default function App() {
   function handleAddCurve() {
     const curve = createCurve(project.curves)
     commit((current) => ({ ...current, curves: [...current.curves, curve], active_curve_id: curve.id }))
-    // Yeni eğrinin rengi farklıdır, baştan seçilsin
-    setSettings((current) => ({ ...current, target: null }))
     if (matrix) setMode('color_pick')
   }
 
@@ -208,21 +221,36 @@ export default function App() {
     commit((current) => updateCurve(current, activeCurve.id, () => ({ points: sorted })))
   }
 
-  async function handleAutoTrace() {
-    if (!imageId || !settings.target) return
+  // Ayar değişince noktalar da hemen yenilenir. Kaydırıcı çekilirken her adımda
+  // istek gitmesin diye kısa bir süre bekliyoruz.
+  function handleSettingsChange(changes: Partial<TraceSettings>) {
+    const newSettings = { ...settings, ...changes }
+    setSettings(newSettings)
+    // Bu ikisi bulunan noktaları etkilemez
+    if (!lineColor || 'showMask' in changes || 'snapEnabled' in changes) return
+    clearTimeout(retraceTimer.current)
+    retraceTimer.current = window.setTimeout(() => traceCurve(lineColor, newSettings), RETRACE_DELAY_MS)
+  }
+
+  // Verilen renkteki çizginin noktalarını çıkarır
+  async function traceCurve(color: LineColor, settings: TraceSettings) {
+    if (!imageId) return
     if (settings.insideAxesOnly && !matrix) return showToast('error', 'Eksenlerin içini taramak için önce kalibre edin.')
+    const traceId = ++lastTraceId.current
     setIsTracing(true)
     try {
       const traced = await api.autoTrace({
         image_id: imageId,
-        target_bgr: settings.target.bgr,
+        target_bgr: color.bgr,
         tolerance: settings.tolerance,
         num_samples: settings.numSamples,
         remove_grid: settings.removeGrid,
         roi: settings.insideAxesOnly ? getAxesArea(calibration.axis_points) : null,
       })
+      // Beklerken yeni bir istek yapıldıysa bu sonuç eskidir
+      if (traceId !== lastTraceId.current) return
       if (traced.length === 0) {
-        showToast('error', 'Bu renkte eğri bulunamadı. Gelişmiş ayarlardan toleransı artırmayı deneyin.')
+        showToast('error', 'Bu ayarlarla çizgi bulunamadı. Renk toleransını artırmayı dene.')
         return
       }
 
@@ -234,8 +262,9 @@ export default function App() {
         return updateCurve(current, activeCurveId, (curve) => ({
           points: [...curve.points.filter((point) => !point.is_auto), ...newPoints].sort((a, b) => a.px - b.px),
         }))
-      })
-      showToast('success', `${newPoints.length} nokta çıkarıldı.`)
+      }, `trace-${activeCurveId}`)
+      // Yanlışlıkla tıklanınca çizgi yeniden çıkarılmasın
+      setMode((current) => (current === 'color_pick' ? 'pan' : current))
     } catch (error) {
       showToast('error', api.getErrorMessage(error))
     } finally {
@@ -312,87 +341,93 @@ export default function App() {
         isUploading={isUploading}
         canUndo={canUndo}
         canRedo={canRedo}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen((isOpen) => !isOpen)}
         onModeChange={setMode}
         onUploadImage={handleUploadImage}
         onUndo={undo}
         onRedo={redo}
-        onZoom={(action) => setZoomRequest((current) => ({ action, seq: (current?.seq ?? 0) + 1 }))}
         onSaveProject={handleSaveProject}
         onLoadProject={handleLoadProject}
         onOpenPreview={() => setIsPreviewOpen(true)}
       />
 
       <div className="flex min-h-0 flex-1">
-        <ControlSidebar
-          imageElement={imageId ? imageElement : null}
-          calibration={calibration}
-          matrix={matrix}
-          rmsError={rmsError}
-          calibrationError={calibrationError}
-          curves={curves}
-          activeCurveId={activeCurveId}
-          settings={settings}
-          isPickingColor={mode === 'color_pick'}
-          isTracing={isTracing}
-          onScaleChange={(axis, scale) =>
-            commit((current) => ({ ...current, calibration: { ...current.calibration, [axis]: scale } }))}
-          onClearAxes={() => commit((current) => setAxisPoints(current, () => []))}
-          onSelectCurve={(curveId) => commit((current) => ({ ...current, active_curve_id: curveId }))}
-          onAddCurve={handleAddCurve}
-          onUpdateCurve={(curveId, changes) =>
-            commit((current) => updateCurve(current, curveId, () => changes), `edit-${curveId}-${Object.keys(changes)}`)}
-          onDeleteCurve={handleDeleteCurve}
-          onSettingsChange={(changes) => setSettings((current) => ({ ...current, ...changes }))}
-          onPickColor={() => setMode('color_pick')}
-          onAutoTrace={handleAutoTrace}
-        />
+        {imageId && isSidebarOpen && (
+          <ControlSidebar
+            imageElement={imageElement}
+            calibration={calibration}
+            matrix={matrix}
+            rmsError={rmsError}
+            calibrationError={calibrationError}
+            curves={curves}
+            activeCurveId={activeCurveId}
+            settings={settings}
+            lineColor={lineColor}
+            isPickingColor={mode === 'color_pick'}
+            onScaleChange={handleScaleChange}
+            onClearAxes={handleRestartAxes}
+            onSelectCurve={(curveId) => commit((current) => ({ ...current, active_curve_id: curveId }))}
+            onAddCurve={handleAddCurve}
+            onUpdateCurve={(curveId, changes) =>
+              commit((current) => updateCurve(current, curveId, () => changes), `edit-${curveId}-${Object.keys(changes)}`)}
+            onDeleteCurve={handleDeleteCurve}
+            onSettingsChange={handleSettingsChange}
+            onPickColor={() => setMode('color_pick')}
+          />
+        )}
 
         <main className="flex min-w-0 flex-1 flex-col" onPointerDownCapture={leaveTextInput}>
           <StepGuide
             hasImage={imageId !== null}
-            axisPointCount={calibration.axis_points.length}
+            calibration={calibration}
             isCalibrated={matrix !== null}
             calibrationError={calibrationError}
-            hasColor={settings.target !== null}
-            hasPoints={activeCurve !== undefined && activeCurve.points.length > 0}
+            pointCount={activeCurve?.points.length ?? 0}
             mode={mode}
             isBusy={isUploading || isTracing}
+            onUploadImage={handleUploadImage}
             onLoadSample={handleLoadSample}
             onModeChange={setMode}
-            onAutoTrace={handleAutoTrace}
-            onOpenPreview={() => setIsPreviewOpen(true)}
+            onScaleChange={handleScaleChange}
+            onRestartAxes={handleRestartAxes}
+            onAddCurve={handleAddCurve}
+            onDownload={() => handleExport('excel')}
           />
           {matrix && <FormulaList curves={curves} calibration={calibration} />}
-          <div className="min-h-0 flex-1">
-            <GraphCanvas
-              imageUrl={imageId ? api.getImageUrl(imageId) : null}
-              maskOverlayBase64={mask}
-              mode={mode}
-              axisPoints={calibration.axis_points}
-              curves={curves}
-              activeCurveId={activeCurveId}
-              zoomRequest={zoomRequest}
-              onAxisPointClick={(px, py) => setPendingAxis({ px, py })}
-              onCurvePointClick={handleCurvePointClick}
-              onColorPickClick={handleColorPickClick}
-              onPointMoved={handlePointMoved}
-              onPointDeleted={handlePointDeleted}
-              onCursorMove={setCursorPosition}
-              onImageLoaded={setImageElement}
-            />
-          </div>
+          {imageId && (
+            <div className="min-h-0 flex-1">
+              <GraphCanvas
+                imageUrl={api.getImageUrl(imageId)}
+                maskOverlayBase64={mask}
+                mode={mode}
+                axisPoints={calibration.axis_points}
+                curves={curves}
+                activeCurveId={activeCurveId}
+                onAxisPointClick={(px, py) => setPendingAxis({ px, py })}
+                onCurvePointClick={handleCurvePointClick}
+                onColorPickClick={handleColorPickClick}
+                onPointMoved={handlePointMoved}
+                onPointDeleted={handlePointDeleted}
+                onCursorMove={setCursorPosition}
+                onImageLoaded={setImageElement}
+              />
+            </div>
+          )}
         </main>
 
-        <DataPanel
-          curves={curves}
-          activeCurveId={activeCurveId}
-          isCalibrated={matrix !== null}
-          onDeletePoint={(_curveId, pointId) => handlePointDeleted('curve', pointId)}
-          onSortActiveCurve={handleSortActiveCurve}
-          onClearActiveCurve={() => commit((current) => updateCurve(current, activeCurveId, () => ({ points: [] })))}
-          onExport={handleExport}
-          onCopyClipboard={handleCopyClipboard}
-        />
+        {hasPoints && (
+          <DataPanel
+            curves={curves}
+            activeCurveId={activeCurveId}
+            isCalibrated={matrix !== null}
+            onDeletePoint={(_curveId, pointId) => handlePointDeleted('curve', pointId)}
+            onSortActiveCurve={handleSortActiveCurve}
+            onClearActiveCurve={() => commit((current) => updateCurve(current, activeCurveId, () => ({ points: [] })))}
+            onExport={handleExport}
+            onCopyClipboard={handleCopyClipboard}
+          />
+        )}
       </div>
 
       <AxisPointModal
@@ -411,6 +446,7 @@ export default function App() {
         onRequestProcess={handleRequestProcess}
       />
       <ToastList toasts={toasts} />
+      <Tooltip />
     </div>
   )
 }

@@ -15,7 +15,13 @@ from app.models import (
     SnapResponse,
 )
 from app.storage import get_image_path
-from app.vision.color_filter import bgr_to_hex, create_color_mask, mask_to_base64_rgba_png, pick_color_bgr
+from app.vision.color_filter import (
+    bgr_to_hex,
+    create_color_mask,
+    is_background,
+    mask_to_base64_rgba_png,
+    pick_color_bgr,
+)
 from app.vision.curve_tracer import auto_trace_curve, snap_to_curve
 from app.vision.preprocessor import load_image_bgr, remove_gridlines
 
@@ -42,6 +48,9 @@ def pick_color(request: PickColorRequest) -> PickColorResponse:
     image = open_image(request.image_id)
     # int() aşağı yuvarlayıp yanlış piksele kaydırabilir, bu yüzden round()
     bgr = pick_color_bgr(image, round(request.px), round(request.py), max(request.radius, 0))
+    if is_background(image, bgr):
+        logger.warning("No line at clicked position (%.0f, %.0f)", request.px, request.py)
+        raise HTTPException(status_code=400, detail="Burada çizgi yok. Çizginin tam üstüne tıkla.")
     return PickColorResponse(bgr=bgr, hex=bgr_to_hex(bgr))
 
 

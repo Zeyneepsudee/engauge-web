@@ -1,12 +1,14 @@
-import { Eye, EyeOff, LoaderCircle, Pipette, Plus, Trash2, WandSparkles } from 'lucide-react'
+import { Eye, EyeOff, Pipette, Plus, Trash2 } from 'lucide-react'
 import type { AxisScale, BGR, CalibrationConfig, CurveSeries } from '../types/api'
 import { useCursorPosition } from '../utils/cursorStore'
 import { formatNumber, pixelToReal } from '../utils/project'
 import MagnifierLoupe from './MagnifierLoupe'
 
+// Seçilen çizginin görseldeki rengi
+export interface LineColor { bgr: BGR; hex: string }
+
 // Otomatik algılama ayarları
 export interface TraceSettings {
-  target: { bgr: BGR; hex: string } | null
   tolerance: number
   numSamples: number
   removeGrid: boolean
@@ -24,8 +26,8 @@ interface ControlSidebarProps {
   curves: CurveSeries[]
   activeCurveId: string | null
   settings: TraceSettings
+  lineColor: LineColor | null
   isPickingColor: boolean
-  isTracing: boolean
   onScaleChange: (axis: 'x_scale' | 'y_scale', scale: AxisScale) => void
   onClearAxes: () => void
   onSelectCurve: (curveId: string) => void
@@ -34,15 +36,16 @@ interface ControlSidebarProps {
   onDeleteCurve: (curveId: string) => void
   onSettingsChange: (changes: Partial<TraceSettings>) => void
   onPickColor: () => void
-  onAutoTrace: () => void
 }
 
 export default function ControlSidebar(props: ControlSidebarProps) {
   return (
-    <aside className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-slate-900">
-      <CursorReadout imageElement={props.imageElement} matrix={props.matrix} calibration={props.calibration} />
-      <CalibrationSection {...props} />
+    <aside className="flex w-[280px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-slate-900">
+      <Section title="Büyüteç" tip="Farenin altındaki yeri 5 kat büyütür ve değerini gösterir.">
+        <CursorReadout imageElement={props.imageElement} matrix={props.matrix} calibration={props.calibration} />
+      </Section>
       <CurvesSection {...props} />
+      <CalibrationSection {...props} />
       <TraceSection {...props} />
     </aside>
   )
@@ -58,7 +61,7 @@ function CursorReadout({ imageElement, matrix, calibration }: CursorReadoutProps
   const real = isOnImage && matrix ? pixelToReal(matrix, calibration, px, py) : null
 
   return (
-    <div className="flex flex-col items-center gap-3 p-4">
+    <div className="flex flex-col items-center gap-3">
       <MagnifierLoupe imageElement={imageElement} cursorPx={px} cursorPy={py} />
       <dl className="num grid w-full grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-1 text-right text-xs">
         <dt className="text-left font-sans text-slate-400">Piksel</dt>
@@ -72,7 +75,7 @@ function CursorReadout({ imageElement, matrix, calibration }: CursorReadoutProps
   )
 }
 
-// --- 1. Kalibrasyon ---
+// --- Eksenler ---
 
 function CalibrationSection(props: ControlSidebarProps) {
   const { calibration, matrix, rmsError, calibrationError } = props
@@ -84,18 +87,18 @@ function CalibrationSection(props: ControlSidebarProps) {
     status = calibrationError
     statusColor = 'text-amber-300'
   } else if (matrix) {
-    status = `Kalibre edildi, RMS hata ${rmsError?.toFixed(2)} px`
+    status = `Eksenler tamam, sapma ${rmsError?.toFixed(2)} piksel`
     statusColor = 'text-emerald-400'
   }
 
   return (
-    <Section title="Kalibrasyon">
+    <Section title="Eksenler" tip="Eksen türünü seçer, girdiğin noktaları sıfırlarsın.">
       <ScaleSelect label="X ekseni" value={calibration.x_scale} onChange={(s) => props.onScaleChange('x_scale', s)} />
       <ScaleSelect label="Y ekseni" value={calibration.y_scale} onChange={(s) => props.onScaleChange('y_scale', s)} />
       <p role="status" className={`text-xs ${statusColor}`}>{status}</p>
-      <button type="button" disabled={pointCount === 0} onClick={props.onClearAxes} className={BUTTON_STYLE}>
+      <button type="button" data-tip="Üç eksen noktasını siler, yeniden seçersin." disabled={pointCount === 0} onClick={props.onClearAxes} className={BUTTON_STYLE}>
         <Trash2 size={14} />
-        Eksenleri Temizle
+        Eksenleri temizle
       </button>
     </Section>
   )
@@ -105,25 +108,28 @@ interface ScaleSelectProps { label: string; value: AxisScale; onChange: (scale: 
 
 function ScaleSelect({ label, value, onChange }: ScaleSelectProps) {
   return (
-    <label className="flex items-center justify-between text-xs text-slate-300">
+    <label
+      data-tip="Eksendeki sayılar 1, 10, 100 diye katlanıyorsa log10, eşit aralıkla artıyorsa lineer seç."
+      className="flex items-center justify-between text-xs text-slate-300"
+    >
       {label}
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as AxisScale)}
-        className="w-36 rounded border border-slate-700 bg-slate-950 px-2 py-1.5"
+        className="w-44 rounded border border-slate-700 bg-slate-950 px-2 py-1.5"
       >
-        <option value="linear">Lineer</option>
-        <option value="log10">Log10</option>
+        <option value="linear">Eşit artıyor (lineer)</option>
+        <option value="log10">1, 10, 100 (log10)</option>
       </select>
     </label>
   )
 }
 
-// --- 2. Eğriler ---
+// --- Çizgiler ---
 
 function CurvesSection(props: ControlSidebarProps) {
   return (
-    <Section title="Eğriler">
+    <Section title="Çizgiler" isOpen tip="Grafikteki her çizgi burada listelenir. Adını ve rengini değiştirebilirsin.">
       <ul className="flex flex-col gap-1">
         {props.curves.map((curve) => (
           <li
@@ -133,13 +139,15 @@ function CurvesSection(props: ControlSidebarProps) {
             <input
               type="radio"
               name="active-curve"
-              aria-label={`${curve.name} eğrisini aktif yap`}
+              data-tip="Üzerinde çalıştığın çizgiyi seçer."
+              aria-label={`${curve.name} çizgisini seç`}
               checked={curve.id === props.activeCurveId}
               onChange={() => props.onSelectCurve(curve.id)}
               className="accent-cyan-400"
             />
             <input
               type="color"
+              data-tip="Noktaların ekrandaki rengini değiştirir."
               aria-label={`${curve.name} rengi`}
               value={curve.color_hex}
               onChange={(event) => props.onUpdateCurve(curve.id, { color_hex: event.target.value })}
@@ -147,15 +155,17 @@ function CurvesSection(props: ControlSidebarProps) {
             />
             <input
               type="text"
-              aria-label="Eğri adı"
+              data-tip="Tıklayıp adını değiştirebilirsin."
+              aria-label="Çizgi adı"
               value={curve.name}
               onChange={(event) => props.onUpdateCurve(curve.id, { name: event.target.value })}
               className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-xs hover:bg-slate-950 focus:bg-slate-950"
             />
-            <span className="num text-xs text-slate-400" title="Nokta sayısı">{curve.points.length}</span>
+            <span className="num text-xs text-slate-400" data-tip="Bu çizgideki nokta sayısı.">{curve.points.length}</span>
             <button
               type="button"
-              aria-label={curve.visible ? `${curve.name} eğrisini gizle` : `${curve.name} eğrisini göster`}
+              data-tip="Çizginin noktalarını gizler veya gösterir."
+              aria-label={curve.visible ? `${curve.name} çizgisini gizle` : `${curve.name} çizgisini göster`}
               onClick={() => props.onUpdateCurve(curve.id, { visible: !curve.visible })}
               className="text-slate-400 hover:text-white"
             >
@@ -163,7 +173,8 @@ function CurvesSection(props: ControlSidebarProps) {
             </button>
             <button
               type="button"
-              aria-label={`${curve.name} eğrisini sil`}
+              data-tip="Çizgiyi ve noktalarını siler."
+              aria-label={`${curve.name} çizgisini sil`}
               disabled={props.curves.length === 1}
               onClick={() => props.onDeleteCurve(curve.id)}
               className="text-slate-400 hover:text-rose-400 disabled:opacity-30"
@@ -173,67 +184,57 @@ function CurvesSection(props: ControlSidebarProps) {
           </li>
         ))}
       </ul>
-      <button type="button" onClick={props.onAddCurve} className={BUTTON_STYLE}>
+      <button type="button" data-tip="Grafikteki başka bir çizgi için yeni kayıt açar." onClick={props.onAddCurve} className={BUTTON_STYLE}>
         <Plus size={14} />
-        Eğri Ekle
+        Çizgi ekle
       </button>
     </Section>
   )
 }
 
-// --- 3. Otomatik algılama ---
+// --- İnce ayarlar ---
 
 function TraceSection(props: ControlSidebarProps) {
-  const { settings, onSettingsChange, isTracing } = props
+  const { settings, lineColor, onSettingsChange } = props
   const hasImage = props.imageElement !== null
 
   return (
-    <Section title="Otomatik Algılama">
+    <Section title="İnce ayarlar" tip="Çizgi eksik veya hatalı çıktıysa buradan düzeltmeyi dene.">
       <div className="flex items-center gap-2">
         <button
           type="button"
           disabled={!hasImage}
+          data-tip="Basıp grafikteki çizgiye tıkla, noktaları yeniden bulunur."
           aria-pressed={props.isPickingColor}
           onClick={props.onPickColor}
           className={`${BUTTON_STYLE} flex-1 ${props.isPickingColor ? 'text-cyan-300' : ''}`}
         >
           <Pipette size={14} />
-          Görselden Renk Seç
+          Çizgiyi seç
         </button>
         <span
           className="size-7 rounded border border-slate-700"
-          style={{ backgroundColor: settings.target?.hex ?? 'transparent' }}
+          style={{ backgroundColor: lineColor?.hex ?? 'transparent' }}
         />
-        <span className="num w-16 text-xs text-slate-400">{settings.target?.hex ?? 'Seçilmedi'}</span>
+        <span className="num w-16 text-xs text-slate-400">{lineColor?.hex ?? 'Seçilmedi'}</span>
       </div>
 
-      <button
-        type="button"
-        disabled={!hasImage || !settings.target || isTracing}
-        onClick={props.onAutoTrace}
-        className="flex items-center justify-center gap-2 rounded-md bg-emerald-400 py-2 text-xs font-medium text-slate-950 hover:bg-emerald-300 disabled:opacity-40"
-      >
-        {isTracing ? <LoaderCircle size={15} className="animate-spin" /> : <WandSparkles size={15} />}
-        {isTracing ? 'Çıkarılıyor…' : 'Otomatik Eğri Çıkar'}
-      </button>
+      <p className="text-xs text-slate-400">
+        {lineColor ? 'Ayarı değiştirince noktalar hemen yenilenir.' : 'Önce çizgiyi seç, sonra ayarlar noktalara uygulanır.'}
+      </p>
 
-      <details>
-        <summary className="cursor-pointer text-xs text-slate-300 hover:text-white">Gelişmiş ayarlar</summary>
-        <div className="mt-3 flex flex-col gap-3">
-          <Slider label="Tolerans" min={5} max={80} value={settings.tolerance}
-            onChange={(tolerance) => onSettingsChange({ tolerance })} />
-          <Slider label="Örnek sayısı" min={10} max={250} value={settings.numSamples}
-            onChange={(numSamples) => onSettingsChange({ numSamples })} />
-          <Toggle label="Grid Temizle" checked={settings.removeGrid}
-            onChange={(removeGrid) => onSettingsChange({ removeGrid })} />
-          <Toggle label="Sadece eksenlerin içini tara" checked={settings.insideAxesOnly}
-            onChange={(insideAxesOnly) => onSettingsChange({ insideAxesOnly })} />
-          <Toggle label="Maskeyi Önizle" checked={settings.showMask}
-            onChange={(showMask) => onSettingsChange({ showMask })} />
-          <Toggle label="Snap-to-Curve" checked={settings.snapEnabled}
-            onChange={(snapEnabled) => onSettingsChange({ snapEnabled })} />
-        </div>
-      </details>
+      <Slider label="Renk toleransı" tip="Çizgi eksik çıktıysa artır. Başka renkler karıştıysa azalt." min={5} max={80} value={settings.tolerance}
+        onChange={(tolerance) => onSettingsChange({ tolerance })} />
+      <Slider label="Nokta sayısı" tip="Çizgi üzerinde en fazla kaç nokta bulunacağını belirler." min={10} max={250} value={settings.numSamples}
+        onChange={(numSamples) => onSettingsChange({ numSamples })} />
+      <Toggle label="Kareli zemini yok say" tip="Arka plandaki ızgara çizgileri noktalara karışıyorsa aç." checked={settings.removeGrid}
+        onChange={(removeGrid) => onSettingsChange({ removeGrid })} />
+      <Toggle label="Sadece eksenlerin içine bak" tip="Başlık veya açıklama kutusundaki aynı renkler karışıyorsa aç." checked={settings.insideAxesOnly}
+        onChange={(insideAxesOnly) => onSettingsChange({ insideAxesOnly })} />
+      <Toggle label="Bulunan rengi göster" tip="Programın çizgi olarak gördüğü yerleri grafiğin üstünde boyar." checked={settings.showMask}
+        onChange={(showMask) => onSettingsChange({ showMask })} />
+      <Toggle label="Noktayı çizgiye yapıştır" tip="Elle eklediğin nokta en yakın çizginin üstüne kayar." checked={settings.snapEnabled}
+        onChange={(snapEnabled) => onSettingsChange({ snapEnabled })} />
     </Section>
   )
 }
@@ -243,20 +244,23 @@ function TraceSection(props: ControlSidebarProps) {
 const BUTTON_STYLE =
   'flex items-center justify-center gap-1.5 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40'
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+interface SectionProps { title: string; tip: string; isOpen?: boolean; children: React.ReactNode }
+
+// Başlığına tıklayınca açılıp kapanan bölüm
+function Section({ title, tip, isOpen = false, children }: SectionProps) {
   return (
-    <section className="flex flex-col gap-3 border-t border-slate-800 p-4">
-      <h2 className="text-sm font-medium">{title}</h2>
-      {children}
-    </section>
+    <details open={isOpen} className="border-b border-slate-800">
+      <summary data-tip={tip} className="cursor-pointer px-4 py-3 text-sm font-medium hover:bg-slate-800">{title}</summary>
+      <div className="flex flex-col gap-3 px-4 pt-1 pb-4">{children}</div>
+    </details>
   )
 }
 
-interface SliderProps { label: string; min: number; max: number; value: number; onChange: (value: number) => void }
+interface SliderProps { label: string; tip: string; min: number; max: number; value: number; onChange: (value: number) => void }
 
-function Slider({ label, min, max, value, onChange }: SliderProps) {
+function Slider({ label, tip, min, max, value, onChange }: SliderProps) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-slate-300">
+    <label data-tip={tip} className="flex flex-col gap-1 text-xs text-slate-300">
       <span className="flex justify-between">
         {label}
         <span className="num">{value}</span>
@@ -273,9 +277,11 @@ function Slider({ label, min, max, value, onChange }: SliderProps) {
   )
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+interface ToggleProps { label: string; tip: string; checked: boolean; onChange: (checked: boolean) => void }
+
+function Toggle({ label, tip, checked, onChange }: ToggleProps) {
   return (
-    <label className="flex cursor-pointer items-center justify-between text-xs text-slate-300">
+    <label data-tip={tip} className="flex cursor-pointer items-center justify-between text-xs text-slate-300">
       {label}
       <input
         type="checkbox"
