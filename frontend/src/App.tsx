@@ -6,16 +6,20 @@ import type { LineColor, TraceSettings } from './components/ControlSidebar'
 import DataPanel from './components/DataPanel'
 import FormulaList from './components/FormulaList'
 import GraphCanvas from './components/GraphCanvas'
+import GraphGallery from './components/GraphGallery'
 import PreviewModal from './components/PreviewModal'
 import StepGuide from './components/StepGuide'
 import ToastList from './components/ToastList'
 import Toolbar from './components/Toolbar'
 import Tooltip from './components/Tooltip'
 import { useCalibration } from './hooks/useCalibration'
+import { useGraphList } from './hooks/useGraphList'
 import { useHistory } from './hooks/useHistory'
 import { useMaskPreview } from './hooks/useMaskPreview'
 import { useToasts } from './hooks/useToasts'
-import type { AxisScale, ExportFormat, GraphCanvasProps, InteractionMode, PreviewModalProps } from './types/api'
+import type {
+  AxisScale, ExportFormat, FoundGraph, GraphCanvasProps, ImageUploadResponse, InteractionMode, PreviewModalProps,
+} from './types/api'
 import { setCursorPosition } from './utils/cursorStore'
 import { MODES } from './utils/modes'
 import {
@@ -24,6 +28,7 @@ import {
 
 const SNAP_RADIUS = 12
 const RETRACE_DELAY_MS = 80
+const REVEAL_TIME_MS = 1500 // nokta animasyonunun toplam süresi
 const SAMPLE_IMAGE = '/sample_graph.png'
 
 const INITIAL_SETTINGS: TraceSettings = {
@@ -40,11 +45,13 @@ export default function App() {
   const [settings, setSettings] = useState(INITIAL_SETTINGS)
   const [lineColors, setLineColors] = useState<Record<string, LineColor>>({}) // her çizginin seçilen rengi
   const [imageElement, setImageElement] = useState<HTMLImageElement | null>(null)
-  const [pendingAxis, setPendingAxis] = useState<{ px: number; py: number } | null>(null)
+  const [pendingAxis, setPendingAxis] = useState<{ px: number; py: number; screen: { x: number; y: number } } | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [isTracing, setIsTracing] = useState(false)
+  const [revealedCurveId, setRevealedCurveId] = useState<string | null>(null)
   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
+  const [view, setView] = useState<'home' | 'gallery' | 'work'>('home')
   const retraceTimer = useRef(0)
   const lastTraceId = useRef(0)
 
@@ -62,26 +69,78 @@ export default function App() {
   )
   const activeCurve = curves.find((curve) => curve.id === activeCurveId)
   const hasPoints = curves.some((curve) => curve.points.length > 0)
+  const isWorking = view === 'work' && imageId !== null
+  const isHome = view !== 'gallery' && !isWorking
+
+  const graphList = useGraphList({ ...project, curves })
+  const { graphs, finishedIds, nextGraph } = graphList
 
   // --- Dosya işlemleri ---
 
   async function handleUploadImage(file: File) {
+    if (!confirmCloseGraphs()) return
     setIsUploading(true)
     try {
-      const image = await api.uploadImage(file)
-      // Yeni görsel yeni proje demek; Ctrl+Z ile öncekine dönülebilir
-      commit(() => ({
-        ...createProject(),
-        image_id: image.image_id,
-        image_url: image.url,
-        image_width: image.width,
-        image_height: image.height,
-      }))
-      setMode('calibrate')
+      const found = file.name.toLowerCase().endsWith('.pdf') ? await api.findGraphs(file) : []
+      // PDF'te grafik bulunamazsa ilk sayfası normal görsel gibi açılır
+      if (found.length === 0) openImage(await api.uploadImage(file))
+      graphList.replaceGraphs(found)
+      setView(found.length > 0 ? 'gallery' : 'work')
     } catch (error) {
       showToast('error', api.getErrorMessage(error))
     } finally {
       setIsUploading(false)
+    }
+  }
+
+  // Yeni görsel yeni proje demek; Ctrl+Z ile öncekine dönülebilir
+  function openImage(image: ImageUploadResponse) {
+    commit(() => ({
+      ...createProject(),
+      image_id: image.image_id,
+      image_url: image.url,
+      image_width: image.width,
+      image_height: image.height,
+    }))
+    setMode('calibrate')
+  }
+
+  // --- PDF'te bulunan grafikler ---
+
+  // Listedeki çalışma silineceği zaman kullanıcıya sorar
+  function confirmCloseGraphs(): boolean {
+    if (finishedIds.length === 0) return true
+    return window.confirm("Bu PDF'te hazırladığın grafikler silinecek. İndirmediysen önce indir. Yine de devam edilsin mi?")
+  }
+
+  // Ana sayfaya dönünce hiçbir şey silinmez, yeni dosya açılana kadar geri gelinebilir
+  function handleGoHome() {
+    graphList.saveOpenProject()
+    setView('home')
+  }
+
+  function handleOpenGallery() {
+    graphList.saveOpenProject()
+    setView('gallery')
+  }
+
+  // Daha önce çalışılmış grafik kaldığı yerden açılır
+  function handleOpenGraph(graph: FoundGraph) {
+    graphList.saveOpenProject()
+    setView('work')
+    if (graph.image_id === imageId) return
+
+    const saved = graphList.projects[graph.image_id]
+    if (!saved) return openImage(graph)
+    commit(() => saved)
+    setMode(finishedIds.includes(graph.image_id) ? 'pan' : 'calibrate')
+  }
+
+  async function handleDownloadAll() {
+    try {
+      await api.downloadExport('excel', graphList.getFinishedCurves())
+    } catch (error) {
+      showToast('error', api.getErrorMessage(error))
     }
   }
 
@@ -100,10 +159,13 @@ export default function App() {
   }
 
   async function handleLoadProject(file: File) {
+    if (!confirmCloseGraphs()) return
     try {
       const loaded = parseProject(await file.text())
       const result = await api.validateProject(loaded)
       commit(() => loaded)
+      graphList.replaceGraphs([])
+      setView('work')
 
       // Kalibrasyonu yarım kalmış proje de açılabilir; kullanıcıya eksiği söylüyoruz
       if (result.valid) showToast('success', 'Proje açıldı.')
@@ -125,7 +187,7 @@ export default function App() {
 
   function handleAxisConfirm(realX: number, realY: number) {
     if (!pendingAxis) return
-    const point = { id: crypto.randomUUID(), ...pendingAxis, real_x: realX, real_y: realY }
+    const point = { id: crypto.randomUUID(), px: pendingAxis.px, py: pendingAxis.py, real_x: realX, real_y: realY }
     commit((current) => setAxisPoints(current, (points) => [...points, point]))
     setPendingAxis(null)
     // Üçüncü noktayla kalibrasyon tamamlanır, sıradaki adım çizgiyi seçmek
@@ -172,7 +234,10 @@ export default function App() {
     try {
       const color = await api.pickColor(imageId, px, py)
       setLineColors((current) => ({ ...current, [activeCurveId]: color }))
+      setRevealedCurveId(activeCurveId)
       await traceCurve(color, settings)
+      // Animasyon bitince kapat; ayar değişince noktalar beklemeden yenilensin
+      setTimeout(() => setRevealedCurveId(null), REVEAL_TIME_MS)
     } catch (error) {
       showToast('error', api.getErrorMessage(error))
     }
@@ -233,19 +298,19 @@ export default function App() {
   }
 
   // Verilen renkteki çizginin noktalarını çıkarır
-  async function traceCurve(color: LineColor, settings: TraceSettings) {
+  async function traceCurve(color: LineColor, options: TraceSettings) {
     if (!imageId) return
-    if (settings.insideAxesOnly && !matrix) return showToast('error', 'Eksenlerin içini taramak için önce kalibre edin.')
+    if (options.insideAxesOnly && !matrix) return showToast('error', 'Eksenlerin içini taramak için önce kalibre edin.')
     const traceId = ++lastTraceId.current
     setIsTracing(true)
     try {
       const traced = await api.autoTrace({
         image_id: imageId,
         target_bgr: color.bgr,
-        tolerance: settings.tolerance,
-        num_samples: settings.numSamples,
-        remove_grid: settings.removeGrid,
-        roi: settings.insideAxesOnly ? getAxesArea(calibration.axis_points) : null,
+        tolerance: options.tolerance,
+        num_samples: options.numSamples,
+        remove_grid: options.removeGrid,
+        roi: options.insideAxesOnly ? getAxesArea(calibration.axis_points) : null,
       })
       // Beklerken yeni bir istek yapıldıysa bu sonuç eskidir
       if (traceId !== lastTraceId.current) return
@@ -310,7 +375,7 @@ export default function App() {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
 
-  const isModalOpen = pendingAxis !== null || isPreviewOpen
+  const isModalOpen = pendingAxis !== null || isPreviewOpen || !isWorking
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -337,7 +402,11 @@ export default function App() {
     <div className="flex h-full flex-col" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
       <Toolbar
         mode={mode}
-        hasImage={imageId !== null}
+        hasImage={isWorking}
+        isHome={isHome}
+        onGoHome={handleGoHome}
+        graphCount={isWorking ? graphs.length : 0}
+        onOpenGallery={handleOpenGallery}
         isUploading={isUploading}
         canUndo={canUndo}
         canRedo={canRedo}
@@ -352,89 +421,98 @@ export default function App() {
         onOpenPreview={() => setIsPreviewOpen(true)}
       />
 
-      <div className="flex min-h-0 flex-1">
-        {imageId && isSidebarOpen && (
-          <ControlSidebar
-            imageElement={imageElement}
-            calibration={calibration}
-            matrix={matrix}
-            rmsError={rmsError}
-            calibrationError={calibrationError}
-            curves={curves}
-            activeCurveId={activeCurveId}
-            settings={settings}
-            lineColor={lineColor}
-            isPickingColor={mode === 'color_pick'}
-            onScaleChange={handleScaleChange}
-            onClearAxes={handleRestartAxes}
-            onSelectCurve={(curveId) => commit((current) => ({ ...current, active_curve_id: curveId }))}
-            onAddCurve={handleAddCurve}
-            onUpdateCurve={(curveId, changes) =>
-              commit((current) => updateCurve(current, curveId, () => changes), `edit-${curveId}-${Object.keys(changes)}`)}
-            onDeleteCurve={handleDeleteCurve}
-            onSettingsChange={handleSettingsChange}
-            onPickColor={() => setMode('color_pick')}
-          />
-        )}
-
-        <main className="flex min-w-0 flex-1 flex-col" onPointerDownCapture={leaveTextInput}>
-          <StepGuide
-            hasImage={imageId !== null}
-            calibration={calibration}
-            isCalibrated={matrix !== null}
-            calibrationError={calibrationError}
-            pointCount={activeCurve?.points.length ?? 0}
-            mode={mode}
-            isBusy={isUploading || isTracing}
-            onUploadImage={handleUploadImage}
-            onLoadSample={handleLoadSample}
-            onModeChange={setMode}
-            onScaleChange={handleScaleChange}
-            onRestartAxes={handleRestartAxes}
-            onAddCurve={handleAddCurve}
-            onDownload={() => handleExport('excel')}
-          />
-          {matrix && <FormulaList curves={curves} calibration={calibration} />}
-          {imageId && (
-            <div className="min-h-0 flex-1">
-              <GraphCanvas
-                imageUrl={api.getImageUrl(imageId)}
-                maskOverlayBase64={mask}
-                mode={mode}
-                axisPoints={calibration.axis_points}
-                curves={curves}
-                activeCurveId={activeCurveId}
-                onAxisPointClick={(px, py) => setPendingAxis({ px, py })}
-                onCurvePointClick={handleCurvePointClick}
-                onColorPickClick={handleColorPickClick}
-                onPointMoved={handlePointMoved}
-                onPointDeleted={handlePointDeleted}
-                onCursorMove={setCursorPosition}
-                onImageLoaded={setImageElement}
-              />
-            </div>
+      {view === 'gallery' ? (
+        <GraphGallery graphs={graphs} finishedIds={finishedIds} onOpen={handleOpenGraph} onDownloadAll={handleDownloadAll} />
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          {isWorking && isSidebarOpen && (
+            <ControlSidebar
+              imageElement={imageElement}
+              calibration={calibration}
+              matrix={matrix}
+              rmsError={rmsError}
+              calibrationError={calibrationError}
+              curves={curves}
+              activeCurveId={activeCurveId}
+              settings={settings}
+              lineColor={lineColor}
+              isPickingColor={mode === 'color_pick'}
+              onScaleChange={handleScaleChange}
+              onClearAxes={handleRestartAxes}
+              onSelectCurve={(curveId) => commit((current) => ({ ...current, active_curve_id: curveId }))}
+              onAddCurve={handleAddCurve}
+              onUpdateCurve={(curveId, changes) =>
+                commit((current) => updateCurve(current, curveId, () => changes), `edit-${curveId}-${Object.keys(changes)}`)}
+              onDeleteCurve={handleDeleteCurve}
+              onSettingsChange={handleSettingsChange}
+              onPickColor={() => setMode('color_pick')}
+            />
           )}
-        </main>
 
-        {hasPoints && (
-          <DataPanel
-            curves={curves}
-            activeCurveId={activeCurveId}
-            isCalibrated={matrix !== null}
-            onDeletePoint={(_curveId, pointId) => handlePointDeleted('curve', pointId)}
-            onSortActiveCurve={handleSortActiveCurve}
-            onClearActiveCurve={() => commit((current) => updateCurve(current, activeCurveId, () => ({ points: [] })))}
-            onExport={handleExport}
-            onCopyClipboard={handleCopyClipboard}
-          />
-        )}
-      </div>
+          <main className="flex min-w-0 flex-1 flex-col" onPointerDownCapture={leaveTextInput}>
+            <StepGuide
+                hasImage={isWorking}
+              onReturn={graphs.length > 0 ? () => setView('gallery') : imageId ? () => setView('work') : null}
+              calibration={calibration}
+              isCalibrated={matrix !== null}
+              calibrationError={calibrationError}
+              pointCount={activeCurve?.points.length ?? 0}
+              mode={mode}
+              isBusy={isUploading || isTracing}
+              onUploadImage={handleUploadImage}
+              onLoadSample={handleLoadSample}
+              onModeChange={setMode}
+              onScaleChange={handleScaleChange}
+              onRestartAxes={handleRestartAxes}
+              onAddCurve={handleAddCurve}
+              onDownload={() => handleExport('excel')}
+              onNextGraph={nextGraph ? () => handleOpenGraph(nextGraph) : null}
+            />
+            {isWorking && matrix && <FormulaList curves={curves} calibration={calibration} />}
+            {isWorking && imageId && (
+              <div className="min-h-0 flex-1">
+                <GraphCanvas
+                  imageUrl={api.getImageUrl(imageId)}
+                  maskOverlayBase64={mask}
+                  mode={mode}
+                  axisPoints={calibration.axis_points}
+                  curves={curves}
+                  activeCurveId={activeCurveId}
+                  revealedCurveId={revealedCurveId}
+                  pendingPoint={pendingAxis}
+                  onAxisPointClick={(px, py, screen) => setPendingAxis({ px, py, screen })}
+                  onCurvePointClick={handleCurvePointClick}
+                  onColorPickClick={handleColorPickClick}
+                  onPointMoved={handlePointMoved}
+                  onPointDeleted={handlePointDeleted}
+                  onCursorMove={setCursorPosition}
+                  onImageLoaded={setImageElement}
+                />
+              </div>
+            )}
+          </main>
+
+          {isWorking && hasPoints && (
+            <DataPanel
+              curves={curves}
+              activeCurveId={activeCurveId}
+              isCalibrated={matrix !== null}
+              onDeletePoint={(_curveId, pointId) => handlePointDeleted('curve', pointId)}
+              onSortActiveCurve={handleSortActiveCurve}
+              onClearActiveCurve={() => commit((current) => updateCurve(current, activeCurveId, () => ({ points: [] })))}
+              onExport={handleExport}
+              onCopyClipboard={handleCopyClipboard}
+            />
+          )}
+        </div>
+      )}
 
       <AxisPointModal
         isOpen={pendingAxis !== null}
         px={pendingAxis?.px ?? 0}
         py={pendingAxis?.py ?? 0}
         pointIndex={calibration.axis_points.length}
+        screen={pendingAxis?.screen ?? { x: 0, y: 0 }}
         onConfirm={handleAxisConfirm}
         onCancel={() => setPendingAxis(null)}
       />

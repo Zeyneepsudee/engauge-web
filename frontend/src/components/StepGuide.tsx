@@ -1,7 +1,8 @@
-import { Check, FileSpreadsheet, ImageUp } from 'lucide-react'
+import { ArrowRight, Check, FileSpreadsheet, ImageUp } from 'lucide-react'
 import type { AxisScale, CalibrationConfig, InteractionMode } from '../types/api'
 import { IMAGE_TYPES, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../utils/styles'
 import FileButton from './FileButton'
+import WelcomeAnimation from './WelcomeAnimation'
 
 const STEPS = ['Resmi yükle', 'Eksenleri tanıt', 'Çizgiyi seç', 'Sonucu al']
 
@@ -23,6 +24,7 @@ const AXIS_GUIDES = [
 
 interface StepGuideProps {
   hasImage: boolean
+  onReturn: (() => void) | null // dönülecek çalışma yoksa null
   calibration: CalibrationConfig
   isCalibrated: boolean
   calibrationError: string | null
@@ -36,6 +38,7 @@ interface StepGuideProps {
   onRestartAxes: () => void
   onAddCurve: () => void
   onDownload: () => void
+  onNextGraph: (() => void) | null // PDF'te sırada grafik yoksa null
 }
 
 // Kullanıcının hangi adımda olduğunu projenin durumundan bulur (0'dan başlar)
@@ -50,9 +53,9 @@ export default function StepGuide(props: StepGuideProps) {
   if (step === 0) return <WelcomeStep {...props} />
 
   return (
-    <section aria-label="Adım rehberi" className="shrink-0 border-b border-slate-800 bg-slate-900 px-5 py-4">
-      <StepList current={step} />
-      <div className="mt-3 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-3">
+    <section aria-label="Adım rehberi" className="shrink-0 border-b border-line bg-panel px-5 py-3">
+      <StepList current={step} isCompact />
+      <div className="mt-2 flex min-h-12 flex-wrap items-center gap-x-4 gap-y-3">
         {step === 1 && <AxisStep {...props} />}
         {step === 2 && <CurveStep {...props} />}
         {step === 3 && <ResultStep {...props} />}
@@ -61,31 +64,38 @@ export default function StepGuide(props: StepGuideProps) {
   )
 }
 
-function StepList({ current }: { current: number }) {
+// Numaralı adımlar. isCompact: yer kaplamasın diye sadece sıradaki adımın adı yazar
+function StepList({ current, isCompact = false }: { current: number; isCompact?: boolean }) {
   return (
-    <ol className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       {STEPS.map((label, index) => (
         <li
           key={label}
           aria-current={index === current ? 'step' : undefined}
-          className={`flex items-center gap-1.5 ${
-            index === current ? 'font-medium text-cyan-300' : index < current ? 'text-emerald-400' : 'text-slate-500'
-          }`}
+          className={`flex items-center gap-2 ${index === current ? 'font-semibold' : 'text-muted'}`}
         >
-          {index < current ? <Check size={13} /> : `${index + 1}.`}
-          {label}
+          {index > 0 && <span className={`h-0.5 w-5 ${index <= current ? 'bg-accent' : 'bg-line'}`} />}
+          <span className={`flex size-6 items-center justify-center rounded-full text-xs font-semibold ${getStepColor(index, current)}`}>
+            {index < current ? <Check size={14} strokeWidth={3} /> : index + 1}
+          </span>
+          {isCompact && index !== current ? <span className="sr-only">{label}</span> : label}
         </li>
       ))}
     </ol>
   )
 }
 
+function getStepColor(index: number, current: number): string {
+  if (index < current) return 'bg-accent/15 text-accent'
+  return index === current ? 'bg-accent text-white' : 'bg-soft text-muted'
+}
+
 // Sıradaki işin başlığı ve kısa açıklaması
 function Instruction({ title, text }: { title: string; text: string }) {
   return (
     <div className="min-w-60 flex-1">
-      <h2 className="text-base font-semibold text-slate-50">{title}</h2>
-      <p className="mt-0.5 text-sm text-slate-400">{text}</p>
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <p className="mt-0.5 text-base text-muted">{text}</p>
     </div>
   )
 }
@@ -94,32 +104,43 @@ function Instruction({ title, text }: { title: string; text: string }) {
 
 function WelcomeStep(props: StepGuideProps) {
   return (
-    <section aria-label="Adım rehberi" className="flex flex-1 flex-col items-center justify-center gap-8 p-6 text-center">
-      <div>
-        <h2 className="text-2xl font-semibold">Grafik resmini sayılara çevir</h2>
-        <p className="mt-2 text-slate-400">Başlamak için grafiğin resmini seç veya buraya sürükle.</p>
+    <section aria-label="Adım rehberi" className="flex flex-1 flex-wrap items-center justify-center gap-x-12 gap-y-8 overflow-y-auto p-8">
+      <div className="max-w-sm">
+        <h2 className="text-5xl leading-tight font-bold">Grafik resmini sayılara çevir</h2>
+        <p className="mt-4 mb-7 text-lg text-muted">Grafiğin resmini ya da içinde grafikler olan bir PDF'i seç veya buraya sürükle.</p>
+        <div className="flex flex-wrap gap-3">
+          <FileButton
+            accept={IMAGE_TYPES}
+            disabled={props.isBusy}
+            className={PRIMARY_BUTTON}
+            tip="PNG, JPG, TIFF veya PDF seçersin. PDF'teki bütün grafikleri program kendisi bulur."
+            onSelect={props.onUploadImage}
+          >
+            <ImageUp size={18} />
+            {props.isBusy ? 'Yükleniyor…' : 'Dosya Seç'}
+          </FileButton>
+          <button
+            type="button"
+            disabled={props.isBusy}
+            data-tip="Elinde resim yoksa hazır bir sinüs grafiğiyle programı denersin."
+            onClick={props.onLoadSample}
+            className={`${SECONDARY_BUTTON} px-4 text-base`}
+          >
+            Örnek grafikle dene
+          </button>
+          {props.onReturn && (
+            <button
+              type="button"
+              data-tip="Yeni dosya açmadan önceki çalışmana geri dönersin."
+              onClick={props.onReturn}
+              className={`${SECONDARY_BUTTON} px-4 text-base`}
+            >
+              Kaldığım yere dön
+            </button>
+          )}
+        </div>
       </div>
-      <div className="flex flex-wrap justify-center gap-3">
-        <FileButton
-          accept={IMAGE_TYPES}
-          disabled={props.isBusy}
-          className={PRIMARY_BUTTON}
-          tip="Bilgisayarından PNG, JPG, TIFF veya PDF dosyası seçersin."
-          onSelect={props.onUploadImage}
-        >
-          <ImageUp size={18} />
-          {props.isBusy ? 'Yükleniyor…' : 'Resim Seç'}
-        </FileButton>
-        <button
-          type="button"
-          disabled={props.isBusy}
-          data-tip="Elinde resim yoksa hazır bir sinüs grafiğiyle programı denersin."
-          onClick={props.onLoadSample}
-          className={`${SECONDARY_BUTTON} px-4 text-sm`}
-        >
-          Örnek grafikle dene
-        </button>
-      </div>
+      <WelcomeAnimation />
       <StepList current={0} />
     </section>
   )
@@ -151,7 +172,7 @@ function AxisStep(props: StepGuideProps) {
           Nokta seçmeye devam et
         </button>
       )}
-      <fieldset className="flex flex-col gap-1.5 text-xs text-slate-300">
+      <fieldset className="flex flex-col gap-1.5 text-sm">
         <LogCheckbox axis="X" scale={calibration.x_scale} onChange={(scale) => props.onScaleChange('x_scale', scale)} />
         <LogCheckbox axis="Y" scale={calibration.y_scale} onChange={(scale) => props.onScaleChange('y_scale', scale)} />
       </fieldset>
@@ -174,8 +195,8 @@ function AxisDrawing({ activeIndex }: { activeIndex: number }) {
   const points = [{ x: 12, y: 44 }, { x: 60, y: 44 }, { x: 12, y: 8 }]
   return (
     <svg width="72" height="56" viewBox="0 0 72 56" aria-hidden="true" className="shrink-0">
-      <path d="M12 4V44H68" fill="none" strokeWidth="2" className="stroke-slate-500" />
-      <path d="M14 40C28 38 34 14 62 12" fill="none" strokeWidth="2" className="stroke-slate-700" />
+      <path d="M12 4V44H68" fill="none" strokeWidth="2" className="stroke-ink" />
+      <path d="M14 40C28 38 34 14 62 12" fill="none" strokeWidth="2" className="stroke-line" />
       {points.map(({ x, y }, index) => (
         <circle
           key={index}
@@ -183,7 +204,7 @@ function AxisDrawing({ activeIndex }: { activeIndex: number }) {
           cy={y}
           r={index === activeIndex ? 6 : 4}
           className={
-            index === activeIndex ? 'animate-pulse fill-red-500' : index < activeIndex ? 'fill-emerald-400' : 'fill-slate-600'
+            index === activeIndex ? 'animate-pulse fill-danger' : index < activeIndex ? 'fill-accent' : 'fill-line'
           }
         />
       ))}
@@ -203,7 +224,7 @@ function LogCheckbox({ axis, scale, onChange }: LogCheckboxProps) {
         type="checkbox"
         checked={scale === 'log10'}
         onChange={(event) => onChange(event.target.checked ? 'log10' : 'linear')}
-        className="size-4 accent-cyan-400"
+        className="size-4 accent-accent"
       />
       {axis} ekseni 1, 10, 100 diye artıyor
     </label>
@@ -232,12 +253,12 @@ function CurveStep({ mode, isBusy, pointCount, onModeChange }: StepGuideProps) {
 
 // --- 4. Sonucu al ---
 
-function ResultStep({ pointCount, onDownload, onAddCurve, onModeChange }: StepGuideProps) {
+function ResultStep({ pointCount, onDownload, onAddCurve, onModeChange, onNextGraph }: StepGuideProps) {
   return (
     <>
       <Instruction
         title={`Bitti! ${pointCount} noktanın değeri hazır`}
-        text="Değerler sağdaki tabloda, CSV ve JSON indirme de onun altında. Yanlış duran noktayı sürükleyebilirsin."
+        text="Yanlış duran noktayı tutup sürükleyebilirsin."
       />
       <button
         type="button"
@@ -264,6 +285,17 @@ function ResultStep({ pointCount, onDownload, onAddCurve, onModeChange }: StepGu
       >
         Çizgiyi yeniden seç
       </button>
+      {onNextGraph && (
+        <button
+          type="button"
+          data-tip="Bu grafiği saklar, PDF'teki sıradaki grafiği açar."
+          onClick={onNextGraph}
+          className={SECONDARY_BUTTON}
+        >
+          Sıradaki grafik
+          <ArrowRight size={16} />
+        </button>
+      )}
     </>
   )
 }

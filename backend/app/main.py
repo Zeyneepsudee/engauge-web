@@ -8,11 +8,12 @@ from app.calibration import calibrate
 from app.models import (
     CalibrateRequest,
     CalibrateResponse,
+    FoundGraph,
     ImageUploadResponse,
     ProjectState,
     ProjectValidateResponse,
 )
-from app.storage import get_image_path, save_uploaded_image
+from app.storage import get_image_path, save_pdf_graphs, save_uploaded_image
 
 # Log formatı: zaman, seviye, dosya, mesaj
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -59,6 +60,24 @@ def upload_image(file: UploadFile) -> ImageUploadResponse:
         raise HTTPException(status_code=500, detail="Görsel kaydedilemedi.")
 
     return ImageUploadResponse(image_id=image_id, width=width, height=height, url=f"/api/images/{image_id}")
+
+
+# PDF'in içindeki bütün grafikleri bulur
+@app.post("/api/images/find-graphs")
+def find_graphs(file: UploadFile) -> list[FoundGraph]:
+    try:
+        graphs = save_pdf_graphs(file.file.read())
+    except ValueError as error:
+        logger.warning("PDF rejected (%s): %s", file.filename, error)
+        raise HTTPException(status_code=400, detail=str(error))
+    except OSError as error:
+        logger.error("Graph could not be saved: %s", error)
+        raise HTTPException(status_code=500, detail="Grafikler kaydedilemedi.")
+
+    return [
+        FoundGraph(page_number=page, image_id=image_id, width=width, height=height, url=f"/api/images/{image_id}")
+        for page, image_id, width, height in graphs
+    ]
 
 
 # Kaydedilmiş görseli döner

@@ -14,7 +14,7 @@ import type { DataPanelProps, ExportFormat } from '../types/api'
 import { formatNumber } from '../utils/project'
 
 const ACTION_BUTTON =
-  'flex items-center justify-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40'
+  'flex items-center justify-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-sm text-ink transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40'
 
 const DOWNLOADS: { format: ExportFormat; label: string; tip: string; icon: LucideIcon }[] = [
   { format: 'excel', label: 'Excel', tip: 'Excel dosyası (.xlsx) indirir.', icon: FileSpreadsheet },
@@ -39,30 +39,30 @@ export default function DataPanel({
   return (
     <aside
       data-testid="data-panel"
-      className="flex w-[270px] shrink-0 flex-col border-l border-slate-800 bg-slate-900"
+      className="flex w-[270px] shrink-0 flex-col border-l border-line bg-panel"
     >
       {/* Üst başlık ve aktif eğri işlemleri */}
-      <div className="flex flex-col gap-3 border-b border-slate-800 p-4">
+      <div className="flex flex-col gap-3 border-b border-line p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             {activeCurve && (
               <span
-                className="size-2.5 shrink-0 rounded-full ring-1 ring-white/20"
+                className="size-2.5 shrink-0 rounded-full ring-1 ring-line"
                 style={{ backgroundColor: activeCurve.color_hex }}
               />
             )}
-            <h2 className="truncate text-sm font-medium text-slate-100">
+            <h2 className="truncate text-base font-medium text-ink">
               {activeCurve ? activeCurve.name : 'Veri Tablosu'}
             </h2>
           </div>
-          <span className="num shrink-0 rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+          <span className="num shrink-0 rounded-full bg-soft px-2 py-0.5 text-sm text-ink">
             {points.length} nokta
           </span>
         </div>
 
         {!isCalibrated && (
-          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200">
-            <AlertCircle size={14} className="mt-0.5 shrink-0 text-amber-400" />
+          <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-2 text-sm text-warning">
+            <AlertCircle size={14} className="mt-0.5 shrink-0 text-warning" />
             <span>Eksenler tanıtılmadı, değerler piksel olarak gösteriliyor.</span>
           </div>
         )}
@@ -71,16 +71,16 @@ export default function DataPanel({
       {/* Canlı veri tablosu */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!activeCurve || points.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-xs text-slate-500">
-            <p className="font-medium text-slate-400">Henüz nokta yok</p>
+          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted">
+            <p className="font-medium text-muted">Henüz nokta yok</p>
             <p>
               Grafikte bir çizgi seçince değerleri burada görünür.
             </p>
           </div>
         ) : (
-          <table className="w-full border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-900/95 text-slate-400 backdrop-blur-sm">
-              <tr className="border-b border-slate-800">
+          <table className="w-full border-collapse text-sm">
+            <thead className="sticky top-0 z-10 bg-panel/95 text-muted backdrop-blur-sm">
+              <tr className="border-b border-line">
                 <th className="w-10 px-2 py-2 text-left font-medium">#</th>
                 <th className="px-2 py-2 text-right font-medium">
                   {isCalibrated ? 'X' : 'X (px)'}
@@ -91,7 +91,7 @@ export default function DataPanel({
                 <th className="w-8 px-1 py-2" aria-label="Sil" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-line">
               {points.map((point, index) => {
                 const hasReal =
                   isCalibrated && point.real_x !== null && point.real_y !== null
@@ -99,28 +99,28 @@ export default function DataPanel({
                   <tr
                     key={point.id}
                     data-testid="row"
-                    className="group transition-colors hover:bg-slate-800/50"
+                    className="group transition-colors hover:bg-soft/50"
                   >
-                    <td className="num px-2 py-1.5 text-slate-500">
+                    <td className="num px-2 py-1.5 text-muted">
                       <span className="inline-flex items-center gap-1">
                         {index + 1}
                         {point.is_auto && (
                           <span data-tip="Bu noktayı program buldu.">
-                            <Sparkles size={11} className="text-cyan-400" />
+                            <Sparkles size={11} className="text-accent" />
                           </span>
                         )}
                       </span>
                     </td>
                     <td
                       className={`num px-2 py-1.5 text-right ${
-                        hasReal ? 'text-slate-100' : 'text-slate-400'
+                        hasReal ? 'text-ink' : 'text-muted'
                       }`}
                     >
                       {hasReal ? formatNumber(point.real_x!) : point.px.toFixed(1)}
                     </td>
                     <td
                       className={`num px-2 py-1.5 text-right ${
-                        hasReal ? 'text-cyan-300' : 'text-slate-400'
+                        hasReal ? 'text-accent' : 'text-muted'
                       }`}
                     >
                       {hasReal ? formatNumber(point.real_y!) : point.py.toFixed(1)}
@@ -131,7 +131,7 @@ export default function DataPanel({
                         data-tip="Bu noktayı siler."
                         aria-label={`${index + 1}. noktayı sil`}
                         onClick={() => onDeletePoint(activeCurve.id, point.id)}
-                        className="rounded p-1 text-slate-500 opacity-60 transition-opacity hover:bg-slate-800 hover:text-rose-400 group-hover:opacity-100"
+                        className="rounded p-1 text-muted opacity-60 transition-opacity hover:bg-soft hover:text-danger group-hover:opacity-100"
                       >
                         <X size={13} />
                       </button>
@@ -145,8 +145,8 @@ export default function DataPanel({
       </div>
 
       {/* İndirme düğmeleri hep görünür */}
-      <div className="border-t border-slate-800 px-4 py-3">
-        <h3 className="mb-2 text-xs text-slate-400">Bütün çizgileri indir</h3>
+      <div className="border-t border-line px-4 py-3">
+        <h3 className="mb-2 text-sm text-muted">Bütün çizgileri indir</h3>
         <div className="grid grid-cols-3 gap-2">
           {DOWNLOADS.map(({ format, label, tip, icon: Icon }) => (
             <button
@@ -165,10 +165,10 @@ export default function DataPanel({
       </div>
 
       {/* Az kullanılan işlemler kapalı başlık altında */}
-      <details className="border-t border-slate-800 text-xs">
+      <details className="border-t border-line text-sm">
         <summary
           data-tip="Tabloyu kopyalama, sıralama ve temizleme."
-          className="cursor-pointer px-4 py-3 text-slate-300 hover:bg-slate-800"
+          className="cursor-pointer px-4 py-3 text-ink hover:bg-soft"
         >
           Diğer işlemler
         </summary>
@@ -198,7 +198,7 @@ export default function DataPanel({
             data-tip="Bu çizginin bütün noktalarını siler. Geri Al ile dönebilirsin."
             disabled={points.length === 0}
             onClick={onClearActiveCurve}
-            className={`${ACTION_BUTTON} col-span-2 hover:border-rose-500/50 hover:text-rose-200`}
+            className={`${ACTION_BUTTON} col-span-2 hover:border-danger/50 hover:text-danger`}
           >
             <Trash2 size={13} />
             Noktaları temizle

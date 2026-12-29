@@ -1,6 +1,6 @@
 import type {
   AutoTraceRequest, AutoTraceResponse, CalibrateResponse, CalibrationConfig, CurveFormula, CurveSeries, ExportFormat,
-  ExportProcessRequest, ExportProcessResponse, ImageUploadResponse, PickColorResponse, PixelPoint,
+  ExportProcessRequest, ExportProcessResponse, FoundGraph, ImageUploadResponse, PickColorResponse, PixelPoint,
   PreviewMaskRequest, PreviewMaskResponse, ProcessedCurve, ProjectState, ProjectValidateResponse,
   SnapRequest, SnapResponse,
 } from '../types/api'
@@ -70,6 +70,14 @@ export async function uploadImage(file: File): Promise<ImageUploadResponse> {
   const form = new FormData()
   form.append('file', file)
   const response = await request('/api/images/upload', { method: 'POST', body: form })
+  return response.json()
+}
+
+// PDF'in bütün sayfalarındaki grafikleri bulur
+export async function findGraphs(file: File): Promise<FoundGraph[]> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await request('/api/images/find-graphs', { method: 'POST', body: form })
   return response.json()
 }
 

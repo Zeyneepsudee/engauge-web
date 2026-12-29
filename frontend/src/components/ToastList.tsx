@@ -6,8 +6,8 @@ export default function ToastList({ toasts }: { toasts: Toast[] }) {
       {toasts.map((toast) => (
         <p
           key={toast.id}
-          className={`rounded-md border bg-slate-800 px-4 py-2 text-sm shadow-lg ${
-            toast.type === 'error' ? 'border-rose-500/60 text-rose-200' : 'border-emerald-500/60 text-emerald-200'
+          className={`rounded-md border-2 bg-panel font-medium px-4 py-2 text-sm shadow-lg ${
+            toast.type === 'error' ? 'border-danger/60 text-danger' : 'border-accent/60 text-accent'
           }`}
         >
           {toast.message}

@@ -49,7 +49,7 @@ export default function Tooltip() {
     <div
       role="tooltip"
       style={{ left: tip.left, top: tip.top, width: WIDTH }}
-      className={`pointer-events-none fixed z-[60] rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-center text-xs leading-relaxed text-slate-100 shadow-xl ${
+      className={`pointer-events-none fixed z-[60] rounded-md bg-ink px-3 py-2 text-center text-xs leading-relaxed text-white shadow-xl ${
         tip.isAbove ? '-translate-y-full' : ''
       }`}
     >

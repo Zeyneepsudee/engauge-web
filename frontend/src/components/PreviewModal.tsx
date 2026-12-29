@@ -135,7 +135,7 @@ function PreviewModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -143,19 +143,19 @@ function PreviewModalContent({
         aria-modal="true"
         aria-labelledby="preview-modal-title"
         onClick={(event) => event.stopPropagation()}
-        className="flex h-[min(86vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl"
+        className="flex h-[min(86vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-panel text-ink shadow-2xl"
       >
         {/* Başlık */}
-        <header className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <LineChart size={18} className="text-cyan-400" />
+            <LineChart size={18} className="text-accent" />
             <h2 id="preview-modal-title" className="text-base font-semibold">
               Grafik Önizleme ve Doğrulama
             </h2>
-            <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+            <span className="rounded bg-soft px-2 py-0.5 text-xs text-ink">
               X: {isLogX ? 'Log10' : 'Lineer'}
             </span>
-            <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+            <span className="rounded bg-soft px-2 py-0.5 text-xs text-ink">
               Y: {isLogY ? 'Log10' : 'Lineer'}
             </span>
           </div>
@@ -164,14 +164,14 @@ function PreviewModalContent({
             type="button"
             aria-label="Önizlemeyi kapat"
             onClick={onClose}
-            className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+            className="rounded-md p-1.5 text-muted transition-colors hover:bg-soft hover:text-ink"
           >
             <X size={18} />
           </button>
         </header>
 
         {/* Mod ve parametre çubuğu */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/60 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-paper px-5 py-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {MODES.map((item) => {
               const active = mode === item.id
@@ -182,8 +182,8 @@ function PreviewModalContent({
                   onClick={() => setMode(item.id)}
                   className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-300'
-                      : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      ? 'border-accent/60 bg-accent/15 text-accent'
+                      : 'border-line bg-panel text-ink hover:bg-soft'
                   }`}
                 >
                   {item.label}
@@ -193,7 +193,7 @@ function PreviewModalContent({
           </div>
 
           {(mode === 'linear' || mode === 'cubic') && (
-            <label className="flex items-center gap-2 text-xs text-slate-300">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <span>Örnek sayısı:</span>
               <input
                 type="range"
@@ -202,19 +202,19 @@ function PreviewModalContent({
                 step={10}
                 value={numPoints}
                 onChange={(event) => setNumPoints(Number(event.target.value))}
-                className="w-28 accent-cyan-400"
+                className="w-28 accent-accent"
               />
-              <span className="num w-8 text-right text-cyan-300">{numPoints}</span>
+              <span className="num w-8 text-right text-accent">{numPoints}</span>
             </label>
           )}
 
           {mode === 'smooth' && (
-            <label className="flex items-center gap-2 text-xs text-slate-300">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <span>Pencere boyutu:</span>
               <select
                 value={windowSize}
                 onChange={(event) => setWindowSize(Number(event.target.value))}
-                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-line bg-panel px-2 py-1 text-xs text-ink"
               >
                 {SMOOTH_WINDOWS.map((size) => (
                   <option key={size} value={size}>
@@ -228,15 +228,15 @@ function PreviewModalContent({
 
         {/* Uyarı / Hata şeritleri */}
         {error && (
-          <div className="flex items-center gap-2 border-b border-rose-500/30 bg-rose-500/10 px-5 py-2 text-xs text-rose-200">
-            <AlertTriangle size={14} className="shrink-0 text-rose-400" />
+          <div className="flex items-center gap-2 border-b border-danger/30 bg-danger/10 px-5 py-2 text-xs text-danger">
+            <AlertTriangle size={14} className="shrink-0 text-danger" />
             <span>{error}</span>
           </div>
         )}
 
         {skippedLogCount > 0 && (
-          <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-5 py-2 text-xs text-amber-200">
-            <AlertTriangle size={14} className="shrink-0 text-amber-400" />
+          <div className="flex items-center gap-2 border-b border-warning/30 bg-warning/10 px-5 py-2 text-xs text-warning">
+            <AlertTriangle size={14} className="shrink-0 text-warning" />
             <span>
               Log10 eksende 0 veya negatif değerli {skippedLogCount} nokta grafik dışında bırakıldı.
             </span>
@@ -246,8 +246,8 @@ function PreviewModalContent({
         {/* Grafik alanı */}
         <div className="relative min-h-0 flex-1 p-5">
           {isLoading && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900/70 backdrop-blur-[1px]">
-              <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-xs text-cyan-300 shadow-lg">
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-panel/70 backdrop-blur-[1px]">
+              <div className="flex items-center gap-2 rounded-lg border border-line bg-panel px-4 py-2 text-xs text-accent shadow-lg">
                 <LoaderCircle size={16} className="animate-spin" />
                 Eğriler işleniyor…
               </div>
@@ -255,11 +255,11 @@ function PreviewModalContent({
           )}
 
           {totalDisplayedPoints === 0 && !isLoading ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 bg-slate-950/40 p-8 text-center">
-              <p className="text-sm font-medium text-slate-300">
+            <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-paper p-8 text-center">
+              <p className="text-sm font-medium text-ink">
                 Önizlenecek kalibre edilmiş nokta bulunamadı
               </p>
-              <p className="max-w-md text-xs text-slate-500">
+              <p className="max-w-md text-xs text-muted">
                 Grafiği görüntülemek için en az 3 eksen noktasıyla kalibrasyon yapın ve görünür bir
                 eğriye nokta ekleyin.
               </p>
@@ -267,15 +267,15 @@ function PreviewModalContent({
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <ScatterChart margin={{ top: 12, right: 24, bottom: 12, left: 12 }}>
-                <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                <CartesianGrid stroke="#d8dce0" strokeDasharray="3 3" />
                 <XAxis
                   type="number"
                   dataKey="x"
                   name="X"
                   scale={isLogX ? 'log' : 'auto'}
                   domain={['auto', 'auto']}
-                  stroke="#94a3b8"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
+                  stroke="#5b646b"
+                  tick={{ fill: '#5b646b', fontSize: 11 }}
                   tickFormatter={(value: number) => formatNumber(value)}
                 />
                 <YAxis
@@ -284,12 +284,12 @@ function PreviewModalContent({
                   name="Y"
                   scale={isLogY ? 'log' : 'auto'}
                   domain={['auto', 'auto']}
-                  stroke="#94a3b8"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
+                  stroke="#5b646b"
+                  tick={{ fill: '#5b646b', fontSize: 11 }}
                   tickFormatter={(value: number) => formatNumber(value)}
                 />
                 <Tooltip
-                  cursor={{ stroke: '#475569', strokeDasharray: '3 3' }}
+                  cursor={{ stroke: '#5b646b', strokeDasharray: '3 3' }}
                   content={<ChartTooltip />}
                 />
                 <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
@@ -311,7 +311,7 @@ function PreviewModalContent({
         </div>
 
         {/* Alt özet */}
-        <footer className="flex items-center justify-between border-t border-slate-800 bg-slate-950/60 px-5 py-2.5 text-xs text-slate-400">
+        <footer className="flex items-center justify-between border-t border-line bg-paper px-5 py-2.5 text-xs text-muted">
           <span>Görünür eğri sayısı: {displayCurves.length}</span>
           <span className="num">Gösterilen nokta: {totalDisplayedPoints}</span>
         </footer>
@@ -342,17 +342,17 @@ function ChartTooltip({
   if (typeof point?.x !== 'number' || typeof point?.y !== 'number') return null
 
   return (
-    <div className="rounded-md border border-slate-700 bg-slate-900/95 px-3 py-2 text-xs shadow-xl">
-      <div className="mb-1 flex items-center gap-1.5 font-medium text-slate-200">
+    <div className="rounded-md border border-line bg-panel/95 px-3 py-2 text-xs shadow-xl">
+      <div className="mb-1 flex items-center gap-1.5 font-medium text-ink">
         <span
           className="size-2 rounded-full"
-          style={{ backgroundColor: payload[0]?.color ?? '#38bdf8' }}
+          style={{ backgroundColor: payload[0]?.color ?? '#0b6e4f' }}
         />
         <span>{payload[0]?.name ?? 'Nokta'}</span>
       </div>
-      <div className="num flex flex-col gap-0.5 text-slate-300">
+      <div className="num flex flex-col gap-0.5 text-ink">
         <span>X: {formatNumber(point.x)}</span>
-        <span className="text-cyan-300">Y: {formatNumber(point.y)}</span>
+        <span className="text-accent">Y: {formatNumber(point.y)}</span>
       </div>
     </div>
   )

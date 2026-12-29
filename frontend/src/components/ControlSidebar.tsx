@@ -40,7 +40,7 @@ interface ControlSidebarProps {
 
 export default function ControlSidebar(props: ControlSidebarProps) {
   return (
-    <aside className="flex w-[280px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-slate-900">
+    <aside className="flex w-[280px] shrink-0 flex-col overflow-y-auto border-r border-line bg-panel">
       <Section title="Büyüteç" tip="Farenin altındaki yeri 5 kat büyütür ve değerini gösterir.">
         <CursorReadout imageElement={props.imageElement} matrix={props.matrix} calibration={props.calibration} />
       </Section>
@@ -63,13 +63,13 @@ function CursorReadout({ imageElement, matrix, calibration }: CursorReadoutProps
   return (
     <div className="flex flex-col items-center gap-3">
       <MagnifierLoupe imageElement={imageElement} cursorPx={px} cursorPy={py} />
-      <dl className="num grid w-full grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-1 text-right text-xs">
-        <dt className="text-left font-sans text-slate-400">Piksel</dt>
+      <dl className="num grid w-full grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-1 text-right text-sm">
+        <dt className="text-left font-sans text-muted">Piksel</dt>
         <dd>{isOnImage ? px.toFixed(1) : '–'}</dd>
         <dd>{isOnImage ? py.toFixed(1) : '–'}</dd>
-        <dt className="text-left font-sans text-slate-400">Gerçek</dt>
-        <dd className="text-cyan-300">{real ? formatNumber(real.x) : '–'}</dd>
-        <dd className="text-cyan-300">{real ? formatNumber(real.y) : '–'}</dd>
+        <dt className="text-left font-sans text-muted">Gerçek</dt>
+        <dd className="text-accent">{real ? formatNumber(real.x) : '–'}</dd>
+        <dd className="text-accent">{real ? formatNumber(real.y) : '–'}</dd>
       </dl>
     </div>
   )
@@ -82,20 +82,20 @@ function CalibrationSection(props: ControlSidebarProps) {
   const pointCount = calibration.axis_points.length
 
   let status = `${pointCount}/3 eksen noktası`
-  let statusColor = 'text-slate-400'
+  let statusColor = 'text-muted'
   if (calibrationError) {
     status = calibrationError
-    statusColor = 'text-amber-300'
+    statusColor = 'text-warning'
   } else if (matrix) {
     status = `Eksenler tamam, sapma ${rmsError?.toFixed(2)} piksel`
-    statusColor = 'text-emerald-400'
+    statusColor = 'text-accent'
   }
 
   return (
     <Section title="Eksenler" tip="Eksen türünü seçer, girdiğin noktaları sıfırlarsın.">
       <ScaleSelect label="X ekseni" value={calibration.x_scale} onChange={(s) => props.onScaleChange('x_scale', s)} />
       <ScaleSelect label="Y ekseni" value={calibration.y_scale} onChange={(s) => props.onScaleChange('y_scale', s)} />
-      <p role="status" className={`text-xs ${statusColor}`}>{status}</p>
+      <p role="status" className={`text-sm ${statusColor}`}>{status}</p>
       <button type="button" data-tip="Üç eksen noktasını siler, yeniden seçersin." disabled={pointCount === 0} onClick={props.onClearAxes} className={BUTTON_STYLE}>
         <Trash2 size={14} />
         Eksenleri temizle
@@ -110,13 +110,13 @@ function ScaleSelect({ label, value, onChange }: ScaleSelectProps) {
   return (
     <label
       data-tip="Eksendeki sayılar 1, 10, 100 diye katlanıyorsa log10, eşit aralıkla artıyorsa lineer seç."
-      className="flex items-center justify-between text-xs text-slate-300"
+      className="flex items-center justify-between text-sm text-ink"
     >
       {label}
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as AxisScale)}
-        className="w-44 rounded border border-slate-700 bg-slate-950 px-2 py-1.5"
+        className="w-44 rounded border border-line bg-paper px-2 py-1.5"
       >
         <option value="linear">Eşit artıyor (lineer)</option>
         <option value="log10">1, 10, 100 (log10)</option>
@@ -134,7 +134,7 @@ function CurvesSection(props: ControlSidebarProps) {
         {props.curves.map((curve) => (
           <li
             key={curve.id}
-            className={`flex items-center gap-2 rounded px-2 py-1 ${curve.id === props.activeCurveId ? 'bg-slate-800' : ''}`}
+            className={`flex items-center gap-2 rounded px-2 py-1 ${curve.id === props.activeCurveId ? 'bg-soft' : ''}`}
           >
             <input
               type="radio"
@@ -143,7 +143,7 @@ function CurvesSection(props: ControlSidebarProps) {
               aria-label={`${curve.name} çizgisini seç`}
               checked={curve.id === props.activeCurveId}
               onChange={() => props.onSelectCurve(curve.id)}
-              className="accent-cyan-400"
+              className="accent-accent"
             />
             <input
               type="color"
@@ -159,15 +159,15 @@ function CurvesSection(props: ControlSidebarProps) {
               aria-label="Çizgi adı"
               value={curve.name}
               onChange={(event) => props.onUpdateCurve(curve.id, { name: event.target.value })}
-              className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-xs hover:bg-slate-950 focus:bg-slate-950"
+              className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm hover:bg-paper focus:bg-paper"
             />
-            <span className="num text-xs text-slate-400" data-tip="Bu çizgideki nokta sayısı.">{curve.points.length}</span>
+            <span className="num text-sm text-muted" data-tip="Bu çizgideki nokta sayısı.">{curve.points.length}</span>
             <button
               type="button"
               data-tip="Çizginin noktalarını gizler veya gösterir."
               aria-label={curve.visible ? `${curve.name} çizgisini gizle` : `${curve.name} çizgisini göster`}
               onClick={() => props.onUpdateCurve(curve.id, { visible: !curve.visible })}
-              className="text-slate-400 hover:text-white"
+              className="text-muted hover:text-ink"
             >
               {curve.visible ? <Eye size={15} /> : <EyeOff size={15} />}
             </button>
@@ -177,7 +177,7 @@ function CurvesSection(props: ControlSidebarProps) {
               aria-label={`${curve.name} çizgisini sil`}
               disabled={props.curves.length === 1}
               onClick={() => props.onDeleteCurve(curve.id)}
-              className="text-slate-400 hover:text-rose-400 disabled:opacity-30"
+              className="text-muted hover:text-danger disabled:opacity-30"
             >
               <Trash2 size={15} />
             </button>
@@ -207,19 +207,19 @@ function TraceSection(props: ControlSidebarProps) {
           data-tip="Basıp grafikteki çizgiye tıkla, noktaları yeniden bulunur."
           aria-pressed={props.isPickingColor}
           onClick={props.onPickColor}
-          className={`${BUTTON_STYLE} flex-1 ${props.isPickingColor ? 'text-cyan-300' : ''}`}
+          className={`${BUTTON_STYLE} flex-1 ${props.isPickingColor ? 'text-accent' : ''}`}
         >
           <Pipette size={14} />
           Çizgiyi seç
         </button>
         <span
-          className="size-7 rounded border border-slate-700"
+          className="size-7 rounded border border-line"
           style={{ backgroundColor: lineColor?.hex ?? 'transparent' }}
         />
-        <span className="num w-16 text-xs text-slate-400">{lineColor?.hex ?? 'Seçilmedi'}</span>
+        <span className="num w-16 text-sm text-muted">{lineColor?.hex ?? 'Seçilmedi'}</span>
       </div>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-sm text-muted">
         {lineColor ? 'Ayarı değiştirince noktalar hemen yenilenir.' : 'Önce çizgiyi seç, sonra ayarlar noktalara uygulanır.'}
       </p>
 
@@ -242,15 +242,15 @@ function TraceSection(props: ControlSidebarProps) {
 // --- Küçük ortak parçalar ---
 
 const BUTTON_STYLE =
-  'flex items-center justify-center gap-1.5 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40'
+  'flex items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-sm text-ink hover:bg-soft disabled:opacity-40'
 
 interface SectionProps { title: string; tip: string; isOpen?: boolean; children: React.ReactNode }
 
 // Başlığına tıklayınca açılıp kapanan bölüm
 function Section({ title, tip, isOpen = false, children }: SectionProps) {
   return (
-    <details open={isOpen} className="border-b border-slate-800">
-      <summary data-tip={tip} className="cursor-pointer px-4 py-3 text-sm font-medium hover:bg-slate-800">{title}</summary>
+    <details open={isOpen} className="border-b border-line">
+      <summary data-tip={tip} className="cursor-pointer px-4 py-3 text-base font-medium hover:bg-soft">{title}</summary>
       <div className="flex flex-col gap-3 px-4 pt-1 pb-4">{children}</div>
     </details>
   )
@@ -260,7 +260,7 @@ interface SliderProps { label: string; tip: string; min: number; max: number; va
 
 function Slider({ label, tip, min, max, value, onChange }: SliderProps) {
   return (
-    <label data-tip={tip} className="flex flex-col gap-1 text-xs text-slate-300">
+    <label data-tip={tip} className="flex flex-col gap-1 text-sm text-ink">
       <span className="flex justify-between">
         {label}
         <span className="num">{value}</span>
@@ -271,7 +271,7 @@ function Slider({ label, tip, min, max, value, onChange }: SliderProps) {
         max={max}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="accent-cyan-400"
+        className="accent-accent"
       />
     </label>
   )
@@ -281,13 +281,13 @@ interface ToggleProps { label: string; tip: string; checked: boolean; onChange: 
 
 function Toggle({ label, tip, checked, onChange }: ToggleProps) {
   return (
-    <label data-tip={tip} className="flex cursor-pointer items-center justify-between text-xs text-slate-300">
+    <label data-tip={tip} className="flex cursor-pointer items-center justify-between text-sm text-ink">
       {label}
       <input
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-4 accent-cyan-400"
+        className="size-4 accent-accent"
       />
     </label>
   )

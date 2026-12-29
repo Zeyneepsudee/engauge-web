@@ -33,21 +33,25 @@ export default function FormulaList({ curves, calibration }: FormulaListProps) {
     }
   }, [curves, calibration])
 
-  if (error) return <p className="border-b border-slate-800 px-4 py-3 text-xs text-rose-200">{error}</p>
+  if (error) return <p className="border-b border-line px-4 py-3 text-xs text-danger">{error}</p>
   if (formulas.length === 0) return null
 
   return (
-    <section aria-label="Yaklaşık formüller" className="max-h-28 shrink-0 overflow-y-auto border-b border-slate-800 bg-slate-900 px-4 py-3 text-sm">
-      <h3 className="mb-1 text-xs text-slate-400">Yaklaşık formül</h3>
-      <ul className="flex flex-col gap-1">
+    <section aria-label="Yaklaşık formüller" className="max-h-36 shrink-0 overflow-y-auto border-b border-line bg-panel px-5 py-2">
+      <ul className="flex flex-wrap gap-x-8 gap-y-1">
         {formulas.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-x-3">
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: item.color_hex }} />
-            <span className="text-slate-300">{item.name}</span>
+            <p className="flex items-center gap-2 text-sm whitespace-nowrap text-muted">
+              <span className="size-2.5 rounded-full" style={{ backgroundColor: item.color_hex }} />
+              {item.name}
+            </p>
             {item.formula ? (
-              <span className="num text-cyan-300">{item.formula}</span>
+              <p className="num text-xl font-semibold">
+                {/* key: formül değişince fosforlu kalem yeniden çizer */}
+                <span key={item.formula} className="marker px-1">{item.formula}</span>
+              </p>
             ) : (
-              <span className="text-slate-400">Basit bir formül bulunamadı.</span>
+              <p className="mt-0.5 text-sm text-muted">Basit bir formül bulunamadı.</p>
             )}
           </li>
         ))}

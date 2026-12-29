@@ -12,7 +12,7 @@ export default function FileButton({ accept, tip, disabled = false, className, o
   return (
     <label
       data-tip={tip}
-      className={`${className} focus-within:outline-2 focus-within:outline-cyan-400 ${
+      className={`${className} focus-within:outline-2 focus-within:outline-accent ${
         disabled ? 'opacity-40' : 'cursor-pointer'
       }`}
     >

@@ -1,6 +1,6 @@
 import type { AxisPoint, CalibrationConfig, CurveSeries, DataPoint, ProjectState } from '../types/api'
 
-const CURVE_COLORS = ['#22c55e', '#38bdf8', '#f97316', '#e879f9', '#facc15', '#f43f5e']
+const CURVE_COLORS = ['#f59f00', '#12b886', '#d1368b', '#7b3fb5', '#2f5fd0', '#e4572e']
 
 // --- Oluşturma ---
 
