@@ -227,6 +227,9 @@ export interface GraphCanvasProps {
     newPy: number,
   ) => void;
   onPointDeleted: (kind: PointKind, pointId: string) => void;
+  // Seçili nokta: değeri grafikte yazar, tablodaki satırı işaretlenir
+  selectedPointId: string | null;
+  onPointSelected: (pointId: string | null) => void;
   // İmleç görselin dışındaysa null, null gelir
   onCursorMove: (px: number | null, py: number | null) => void;
   onImageLoaded?: (img: HTMLImageElement) => void;
@@ -255,6 +258,8 @@ export interface DataPanelProps {
   curves: CurveSeries[];
   activeCurveId: string | null;
   isCalibrated: boolean;
+  selectedPointId: string | null;
+  onPointSelected: (pointId: string | null) => void;
   onDeletePoint: (curveId: string, pointId: string) => void;
   onSortActiveCurve: () => void;
   onClearActiveCurve: () => void;

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, PointerEvent } from "react";
 import { ImagePlus, Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { GraphCanvasProps, PointKind } from "../types/api";
+import type { CurveSeries, DataPoint, GraphCanvasProps, PointKind } from "../types/api";
+import { formatNumber as formatTableNumber } from "../utils/project";
 import MagnifierLoupe from "./MagnifierLoupe";
 
 const MIN_SCALE = 0.1;
@@ -67,11 +68,20 @@ function zoomAt(view: View, anchor: XY, scale: number): View {
 
 const formatNumber = (value: number) => String(Number(value.toPrecision(6)));
 
+// Kimliği verilen noktayı ve sırasını bulur
+function findCurvePoint(curves: CurveSeries[], pointId: string | null) {
+  for (const curve of curves) {
+    const index = curve.points.findIndex((point) => point.id === pointId);
+    if (index !== -1 && curve.visible) return { point: curve.points[index], number: index + 1 };
+  }
+  return null;
+}
+
 export default function GraphCanvas(props: GraphCanvasProps) {
   const {
-    imageUrl, cleanImageUrl, maskOverlayBase64, mode, axisPoints, curves, activeCurveId, revealedCurveId, pendingPoint,
+    imageUrl, cleanImageUrl, maskOverlayBase64, mode, axisPoints, curves, activeCurveId, revealedCurveId, pendingPoint, selectedPointId,
     onAxisPointClick, onCurvePointClick, onColorPickClick,
-    onPointMoved, onPointDeleted, onCursorMove, onImageLoaded,
+    onPointMoved, onPointDeleted, onPointSelected, onCursorMove, onImageLoaded,
   } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -179,6 +189,18 @@ export default function GraphCanvas(props: GraphCanvasProps) {
 
   useEffect(() => () => cancelAnimationFrame(animationRef.current), []);
 
+  // Tablodan seçilen nokta ekranın dışındaysa ortaya getir
+  const selectedPoint = useMemo(() => findCurvePoint(curves, selectedPointId), [curves, selectedPointId]);
+  useEffect(() => {
+    const box = containerRef.current;
+    if (!box || !selectedPoint) return;
+    const current = viewRef.current;
+    const { x, y } = toScreen(current, selectedPoint.point.px, selectedPoint.point.py);
+    if (x >= 0 && y >= 0 && x <= box.clientWidth && y <= box.clientHeight) return;
+    isFittedRef.current = false;
+    applyView({ ...current, tx: current.tx + box.clientWidth / 2 - x, ty: current.ty + box.clientHeight / 2 - y });
+  }, [selectedPoint, applyView]);
+
   // --- Yardımcılar ---
 
   const getMousePosition = (event: { clientX: number; clientY: number }): XY => {
@@ -261,6 +283,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
       onPointDeleted(marker.kind, marker.id);
       return;
     }
+    onPointSelected(marker?.kind === "curve" ? marker.id : null);
     if (marker) {
       gestureRef.current = { type: "drag", start: point, marker, moved: false };
     } else if (isMiddle || mode === "pan") {
@@ -361,6 +384,8 @@ export default function GraphCanvas(props: GraphCanvasProps) {
   }
 
   const hovered = cursor && !dragged && mode !== "color_pick" ? findMarker(cursor, view) : null;
+  // Değeri yazılacak nokta: üstüne gelinen, yoksa seçili olan
+  const labeled = dragged ? null : (hovered?.kind === "curve" && findCurvePoint(curves, hovered.id)) || selectedPoint;
   const showCrosshair =
     cursor !== null && !isPanning && !pendingPoint && ["calibrate", "manual_point", "color_pick"].includes(mode);
 
@@ -450,7 +475,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
                       data-point={p.id}
                       cx={p.x}
                       cy={p.y}
-                      r={isHovered("curve", p.id) ? 7 : isActive ? 5 : 4}
+                      r={isHovered("curve", p.id) || p.id === selectedPointId ? 7 : isActive ? 5 : 4}
                       fill={curve.color_hex}
                       stroke="#1f2529"
                       strokeWidth={1.5}
@@ -511,6 +536,8 @@ export default function GraphCanvas(props: GraphCanvasProps) {
         </svg>
       )}
 
+      {size && labeled && <PointLabel {...labeled} {...toScreen(view, labeled.point.px, labeled.point.py)} boxWidth={boxSize.width} />}
+
       {!size && (
         <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">
           {failedUrl === imageUrl ? "Görsel yüklenemedi." : "Görsel yükleniyor…"}
@@ -550,6 +577,27 @@ export default function GraphCanvas(props: GraphCanvasProps) {
           <MagnifierLoupe imageElement={size.image} cursorPx={cursorPixel.px} cursorPy={cursorPixel.py} size={LOUPE_SIZE} />
         </div>
       )}
+    </div>
+  );
+}
+
+interface PointLabelProps { point: DataPoint; number: number; x: number; y: number; boxWidth: number }
+
+// Noktanın yanında sırasını ve değerini yazan etiket; sağ kenarda sola geçer
+function PointLabel({ point, number, x, y, boxWidth }: PointLabelProps) {
+  const isNearRight = x > boxWidth - 220;
+  return (
+    <div
+      data-testid="point-label"
+      className={`num pointer-events-none absolute rounded-md bg-ink px-2.5 py-1.5 text-sm whitespace-nowrap text-white shadow-lg ${
+        isNearRight ? "-translate-x-full" : ""
+      }`}
+      style={{ left: isNearRight ? x - 14 : x + 14, top: Math.max(y - 42, 4) }}
+    >
+      <span className="mr-2 opacity-70">{number}. nokta</span>
+      {point.real_x === null || point.real_y === null
+        ? "Önce eksenleri tanıt"
+        : `X: ${formatTableNumber(point.real_x)}, Y: ${formatTableNumber(point.real_y)}`}
     </div>
   );
 }
