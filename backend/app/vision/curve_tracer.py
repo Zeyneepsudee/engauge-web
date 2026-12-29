@@ -6,6 +6,9 @@ from app.vision.preprocessor import GRAY_CHROMA, remove_gridlines, to_lab
 
 MIN_AXIS_RATIO = 0.5  # görselin yarısından uzun düz çizgi eksen sayılır
 SMALL_GAP = 10  # noktalı çizgilerdeki gibi küçük dikey boşluklar (piksel)
+MAX_THICKNESS = 0.1  # görsel yüksekliğinin %10'undan kalın şekil çizgi değildir
+MAX_RIVAL_RATIO = 0.5  # sütunların yarısından çoğunda aynı renkten başka çizgi varsa sonuç şüphelidir
+JUMP_PENALTY = 10  # her sıçrama güven puanını bu kadar düşürür
 MAX_SLOPE = 5  # kesik çizginin boşluğunda eğri sütun başına en çok bu kadar kayabilir
 
 
@@ -33,9 +36,9 @@ def remove_axes(mask: np.ndarray) -> np.ndarray:
     return result if result.any() else mask
 
 
-# Her sütundaki parçalardan en az sıçrayan yolu seçer: (sütunlar, y merkezleri)
+# Her sütundaki parçalardan en az sıçrayan yolu seçer: (sütunlar, üst kenarlar, alt kenarlar)
 # Böylece aynı renkteki lejant çizgisi veya yazılar eğriye karışmaz.
-def find_smoothest_path(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def find_smoothest_path(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     columns = np.flatnonzero(mask.any(axis=0))
     ranks, tops, bottoms = [], [], []
     for rank, column in enumerate(columns):
@@ -77,19 +80,45 @@ def find_smoothest_path(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         path.append(i)
         i = previous[i]
     path = np.array(path[::-1])
-    return columns[ranks[path]], (tops[path] + bottoms[path]) / 2
+    return columns[ranks[path]], tops[path], bottoms[path]
 
 
-# Hedef renkteki eğriyi soldan sağa tarayıp noktalarını çıkarır
+# Güven puanı (0-100): çizginin yüzde kaçı görselde gerçekten görünüyor?
+# Yol sıçradıysa veya aynı renkte başka çizgiler varsa yanlış çizgi izlenmiş olabilir, puan düşer.
+def compute_confidence(mask: np.ndarray, xs: np.ndarray, tops: np.ndarray, bottoms: np.ndarray) -> int:
+    # Tolerans çok yüksekse zemin de boyanır, bulunan şey artık çizgi değildir
+    thickness = np.median(bottoms - tops + 1)
+    if thickness > MAX_THICKNESS * mask.shape[0]:
+        return 0
+
+    visible_ratio = len(xs) / (xs[-1] - xs[0] + 1)
+    gaps = np.maximum(tops[1:] - bottoms[:-1], tops[:-1] - bottoms[1:]) - 1
+    empty = np.diff(xs) - 1
+    jump_count = np.count_nonzero(gaps > SMALL_GAP + MAX_SLOPE * empty)
+    score = 100 * visible_ratio - JUMP_PENALTY * int(jump_count)
+
+    # Sütunda eğriye yakın kalınlıkta ikinci bir parça varsa eğrinin rakibi vardır
+    min_height = thickness / 2
+    rival_count = 0
+    for x in xs:
+        starts, ends = find_runs(mask[:, x])
+        rival_count += np.count_nonzero(ends - starts + 1 > min_height) > 1
+    rival_ratio = rival_count / len(xs)
+    if rival_ratio > MAX_RIVAL_RATIO:
+        score *= 1 - rival_ratio
+    return max(0, round(score))
+
+
+# Hedef renkteki eğriyi soldan sağa tarar: (noktalar, güven puanı)
 # roi: (sol, üst, sağ, alt) piksel
-def auto_trace_curve(
+def trace_curve(
     img_bgr: np.ndarray,
     target_bgr: tuple[int, int, int],
     tolerance: int = 30,
     num_samples: int = 50,
     roi: tuple[float, float, float, float] | None = None,
     remove_grid: bool = False,
-) -> list[tuple[float, float]]:
+) -> tuple[list[tuple[float, float]], int]:
     if remove_grid:
         img_bgr = remove_gridlines(img_bgr)
     mask = create_color_mask(img_bgr, target_bgr, tolerance)
@@ -108,8 +137,9 @@ def auto_trace_curve(
         mask = inside
 
     if not mask.any():
-        return []
-    xs, ys = find_smoothest_path(mask)
+        return [], 0
+    xs, tops, bottoms = find_smoothest_path(mask)
+    ys = (tops + bottoms) / 2
 
     # Eşit aralıklı sütunlar seç, küçük boşlukları komşularından tamamla
     samples = np.unique(np.round(np.linspace(xs[0], xs[-1], max(num_samples, 2))).astype(int))
@@ -120,7 +150,12 @@ def auto_trace_curve(
         if xs[right] != x and xs[right] - xs[right - 1] > max_gap:
             continue  # eğri burada gerçekten yok
         points.append((float(x), float(np.interp(x, xs, ys))))
-    return points
+    return points, compute_confidence(mask, xs, tops, bottoms)
+
+
+# Yalnızca noktalar gerektiğinde kullanılır
+def auto_trace_curve(*args, **kwargs) -> list[tuple[float, float]]:
+    return trace_curve(*args, **kwargs)[0]
 
 
 # Dizide index'i içeren dolu parçanın uzunluğu ve ortası

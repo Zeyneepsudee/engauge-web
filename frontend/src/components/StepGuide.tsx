@@ -1,6 +1,7 @@
-import { ArrowRight, Check, FileSpreadsheet, ImageUp } from 'lucide-react'
+import { ArrowRight, Check, FileSpreadsheet, ImageUp, Wand2 } from 'lucide-react'
 import type { AxisScale, CalibrationConfig, InteractionMode } from '../types/api'
 import { IMAGE_TYPES, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../utils/styles'
+import { LOW_CONFIDENCE } from '../utils/project'
 import FileButton from './FileButton'
 import WelcomeAnimation from './WelcomeAnimation'
 
@@ -29,6 +30,7 @@ interface StepGuideProps {
   isCalibrated: boolean
   calibrationError: string | null
   pointCount: number
+  confidence: number | null // otomatik bulunmadıysa null
   mode: InteractionMode
   isBusy: boolean
   onUploadImage: (file: File) => void
@@ -37,6 +39,7 @@ interface StepGuideProps {
   onScaleChange: (axis: 'x_scale' | 'y_scale', scale: AxisScale) => void
   onRestartAxes: () => void
   onAddCurve: () => void
+  onFindCurves: () => void
   onDownload: () => void
   onNextGraph: (() => void) | null // PDF'te sırada grafik yoksa null
 }
@@ -233,14 +236,23 @@ function LogCheckbox({ axis, scale, onChange }: LogCheckboxProps) {
 
 // --- 3. Çizgiyi seç ---
 
-function CurveStep({ mode, isBusy, pointCount, onModeChange }: StepGuideProps) {
-  if (isBusy) return <Instruction title="Çizgi çıkarılıyor…" text="Program bu renkteki noktaları arıyor." />
+function CurveStep({ mode, isBusy, pointCount, onModeChange, onFindCurves }: StepGuideProps) {
+  if (isBusy) return <Instruction title="Çizgi çıkarılıyor…" text="Program noktaları arıyor." />
   return (
     <>
       <Instruction
         title="Sayılara çevirmek istediğin çizginin üstüne tıkla"
-        text="Program aynı renkteki bütün noktaları kendisi bulur."
+        text="Ya da bütün renkli çizgileri program tek seferde bulsun."
       />
+      <button
+        type="button"
+        data-tip="Grafikteki bütün renkli çizgileri kendisi bulur. Siyah veya gri çizgi için çizginin üstüne tıkla."
+        onClick={onFindCurves}
+        className={PRIMARY_BUTTON}
+      >
+        <Wand2 size={16} />
+        Bütün çizgileri bul
+      </button>
       {mode !== 'color_pick' && (
         <button type="button" onClick={() => onModeChange('color_pick')} className={PRIMARY_BUTTON}>Çizgi seç</button>
       )}
@@ -253,12 +265,19 @@ function CurveStep({ mode, isBusy, pointCount, onModeChange }: StepGuideProps) {
 
 // --- 4. Sonucu al ---
 
-function ResultStep({ pointCount, onDownload, onAddCurve, onModeChange, onNextGraph }: StepGuideProps) {
+// Güven puanını kullanıcının anlayacağı cümleye çevirir
+function describeConfidence(confidence: number | null): string {
+  if (confidence === null) return ''
+  if (confidence < LOW_CONFIDENCE) return `Güven puanı %${confidence}: noktalar yanlış olabilir, kontrol et. `
+  return `Güven puanı %${confidence}. `
+}
+
+function ResultStep({ pointCount, confidence, onDownload, onAddCurve, onModeChange, onNextGraph }: StepGuideProps) {
   return (
     <>
       <Instruction
         title={`Bitti! ${pointCount} noktanın değeri hazır`}
-        text="Yanlış duran noktayı tutup sürükleyebilirsin."
+        text={`${describeConfidence(confidence)}Yanlış duran noktayı tutup sürükleyebilirsin.`}
       />
       <button
         type="button"

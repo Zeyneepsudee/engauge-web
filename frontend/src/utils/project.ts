@@ -1,5 +1,6 @@
 import type { AxisPoint, CalibrationConfig, CurveSeries, DataPoint, ProjectState } from '../types/api'
 
+export const LOW_CONFIDENCE = 60 // güven puanı bundan düşükse kullanıcı uyarılır
 const CURVE_COLORS = ['#f59f00', '#12b886', '#d1368b', '#7b3fb5', '#2f5fd0', '#e4572e']
 
 // --- Oluşturma ---
@@ -28,6 +29,14 @@ export function createProject(): ProjectState {
     curves: [curve],
     active_curve_id: curve.id,
   }
+}
+
+// Bulunan çizgileri projeye ekler. Elle nokta eklenmiş çizgiler korunur, diğerlerinin yerine yenileri gelir.
+export function addFoundCurves(project: ProjectState, found: CurveSeries[]): ProjectState {
+  const kept = project.curves.filter((curve) => curve.points.some((point) => !point.is_auto))
+  const curves = [...kept]
+  for (const curve of found) curves.push({ ...curve, name: createCurve(curves).name })
+  return { ...project, curves, active_curve_id: found[0].id }
 }
 
 export function createPoint(px: number, py: number, isAuto = false): DataPoint {

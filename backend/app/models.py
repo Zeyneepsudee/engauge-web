@@ -136,6 +136,27 @@ class AutoTraceRequest(BaseModel):
 
 class AutoTraceResponse(BaseModel):
     points: list[PixelPoint]
+    confidence: int = 0  # 0-100, çizginin ne kadarı gerçekten görüldü
+
+
+class FindCurvesRequest(BaseModel):
+    image_id: str
+    tolerance: int = 30
+    num_samples: int = 50
+    axes_area: tuple[float, float, float, float] | None = None
+    inside_axes_only: bool = False
+
+
+class FoundCurveResponse(BaseModel):
+    bgr: BGR
+    hex: str
+    points: list[PixelPoint]
+    confidence: int
+    tolerance: int
+
+
+class FindCurvesResponse(BaseModel):
+    curves: list[FoundCurveResponse]
 
 
 class SnapRequest(BaseModel):

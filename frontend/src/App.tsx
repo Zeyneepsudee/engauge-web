@@ -23,7 +23,8 @@ import type {
 import { setCursorPosition } from './utils/cursorStore'
 import { MODES } from './utils/modes'
 import {
-  createCurve, createPoint, createProject, curveToTsv, fillRealValues, getAxesArea, parseProject, setAxisPoints, updateCurve,
+  addFoundCurves, createCurve, createPoint, createProject, curveToTsv, fillRealValues, getAxesArea, parseProject,
+  setAxisPoints, updateCurve,
 } from './utils/project'
 
 const SNAP_RADIUS = 12
@@ -32,7 +33,7 @@ const REVEAL_TIME_MS = 1500 // nokta animasyonunun toplam süresi
 const SAMPLE_IMAGE = '/sample_graph.png'
 
 const INITIAL_SETTINGS: TraceSettings = {
-  tolerance: 30, numSamples: 50, removeGrid: false, showMask: false, snapEnabled: false,
+  tolerance: 30, numSamples: 50, removeGrid: true, showMask: false, snapEnabled: false,
   insideAxesOnly: false,
 }
 
@@ -44,6 +45,7 @@ export default function App() {
   const [mode, setMode] = useState<InteractionMode>('pan')
   const [settings, setSettings] = useState(INITIAL_SETTINGS)
   const [lineColors, setLineColors] = useState<Record<string, LineColor>>({}) // her çizginin seçilen rengi
+  const [confidences, setConfidences] = useState<Record<string, number>>({}) // otomatik bulunan çizgilerin güven puanı
   const [imageElement, setImageElement] = useState<HTMLImageElement | null>(null)
   const [pendingAxis, setPendingAxis] = useState<{ px: number; py: number; screen: { x: number; y: number } } | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
@@ -69,6 +71,8 @@ export default function App() {
   )
   const activeCurve = curves.find((curve) => curve.id === activeCurveId)
   const hasPoints = curves.some((curve) => curve.points.length > 0)
+  const hasAutoPoints = activeCurve?.points.some((point) => point.is_auto)
+  const activeConfidence = activeCurve && hasAutoPoints ? (confidences[activeCurve.id] ?? null) : null
   const isWorking = view === 'work' && imageId !== null
   const isHome = view !== 'gallery' && !isWorking
 
@@ -102,6 +106,8 @@ export default function App() {
       image_width: image.width,
       image_height: image.height,
     }))
+    // Tolerans önceki görselin renklerine göre düşürülmüş olabilir
+    setSettings((current) => ({ ...current, tolerance: INITIAL_SETTINGS.tolerance }))
     setMode('calibrate')
   }
 
@@ -314,13 +320,15 @@ export default function App() {
       })
       // Beklerken yeni bir istek yapıldıysa bu sonuç eskidir
       if (traceId !== lastTraceId.current) return
-      if (traced.length === 0) {
+      if (traced.points.length === 0) {
         showToast('error', 'Bu ayarlarla çizgi bulunamadı. Renk toleransını artırmayı dene.')
         return
       }
 
+      if (activeCurveId) setConfidences((current) => ({ ...current, [activeCurveId]: traced.confidence }))
+
       // Önceki otomatik noktaların yerine yenileri gelir, elle eklenenler kalır
-      const newPoints = traced.map((point) => createPoint(point.px, point.py, true))
+      const newPoints = traced.points.map((point) => createPoint(point.px, point.py, true))
       commit((current) => {
         // İşlem sürerken görsel değiştiyse noktalar artık geçersiz
         if (current.image_id !== imageId) return current
@@ -330,6 +338,49 @@ export default function App() {
       }, `trace-${activeCurveId}`)
       // Yanlışlıkla tıklanınca çizgi yeniden çıkarılmasın
       setMode((current) => (current === 'color_pick' ? 'pan' : current))
+    } catch (error) {
+      showToast('error', api.getErrorMessage(error))
+    } finally {
+      setIsTracing(false)
+    }
+  }
+
+  // Görseldeki bütün renkli çizgileri tek seferde bulur
+  async function handleFindCurves() {
+    if (!imageId || !matrix) return
+    clearTimeout(retraceTimer.current)
+    const traceId = ++lastTraceId.current
+    setIsTracing(true)
+    try {
+      const found = await api.findCurves({
+        image_id: imageId,
+        tolerance: INITIAL_SETTINGS.tolerance,
+        num_samples: settings.numSamples,
+        axes_area: getAxesArea(calibration.axis_points),
+        inside_axes_only: settings.insideAxesOnly,
+      })
+      if (traceId !== lastTraceId.current) return
+      if (found.length === 0) {
+        showToast('error', 'Renkli çizgi bulunamadı. Çizgi siyah veya griyse üstüne tıkla.')
+        return
+      }
+
+      // Her çizgi grafikteki kendi rengiyle gösterilir
+      const newCurves = found.map((item) => ({
+        ...createCurve(),
+        color_hex: item.hex,
+        points: item.points.map((point) => createPoint(point.px, point.py, true)),
+      }))
+      const byCurveId = <T,>(getValue: (index: number) => T) =>
+        Object.fromEntries(newCurves.map((curve, index) => [curve.id, getValue(index)]))
+
+      setLineColors((current) => ({ ...current, ...byCurveId((index) => ({ bgr: found[index].bgr, hex: found[index].hex })) }))
+      setConfidences((current) => ({ ...current, ...byCurveId((index) => found[index].confidence) }))
+      // Benzer renkler sonradan ayar değişince de karışmasın
+      setSettings((current) => ({ ...current, removeGrid: true, tolerance: Math.min(...found.map((item) => item.tolerance)) }))
+      commit((current) => (current.image_id === imageId ? addFoundCurves(current, newCurves) : current))
+      setMode('pan')
+      showToast('success', `${found.length} çizgi bulundu.`)
     } catch (error) {
       showToast('error', api.getErrorMessage(error))
     } finally {
@@ -436,6 +487,7 @@ export default function App() {
               activeCurveId={activeCurveId}
               settings={settings}
               lineColor={lineColor}
+              confidences={confidences}
               isPickingColor={mode === 'color_pick'}
               onScaleChange={handleScaleChange}
               onClearAxes={handleRestartAxes}
@@ -457,6 +509,7 @@ export default function App() {
               isCalibrated={matrix !== null}
               calibrationError={calibrationError}
               pointCount={activeCurve?.points.length ?? 0}
+              confidence={activeConfidence}
               mode={mode}
               isBusy={isUploading || isTracing}
               onUploadImage={handleUploadImage}
@@ -465,6 +518,7 @@ export default function App() {
               onScaleChange={handleScaleChange}
               onRestartAxes={handleRestartAxes}
               onAddCurve={handleAddCurve}
+              onFindCurves={handleFindCurves}
               onDownload={() => handleExport('excel')}
               onNextGraph={nextGraph ? () => handleOpenGraph(nextGraph) : null}
             />
@@ -473,6 +527,7 @@ export default function App() {
               <div className="min-h-0 flex-1">
                 <GraphCanvas
                   imageUrl={api.getImageUrl(imageId)}
+                  cleanImageUrl={settings.removeGrid && hasPoints ? api.getCleanImageUrl(imageId) : null}
                   maskOverlayBase64={mask}
                   mode={mode}
                   axisPoints={calibration.axis_points}

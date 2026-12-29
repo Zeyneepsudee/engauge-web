@@ -69,7 +69,7 @@ const formatNumber = (value: number) => String(Number(value.toPrecision(6)));
 
 export default function GraphCanvas(props: GraphCanvasProps) {
   const {
-    imageUrl, maskOverlayBase64, mode, axisPoints, curves, activeCurveId, revealedCurveId, pendingPoint,
+    imageUrl, cleanImageUrl, maskOverlayBase64, mode, axisPoints, curves, activeCurveId, revealedCurveId, pendingPoint,
     onAxisPointClick, onCurvePointClick, onColorPickClick,
     onPointMoved, onPointDeleted, onCursorMove, onImageLoaded,
   } = props;
@@ -418,6 +418,9 @@ export default function GraphCanvas(props: GraphCanvasProps) {
         }}
         onError={() => setFailedUrl(imageUrl)}
       />
+      {cleanImageUrl && (
+        <img src={cleanImageUrl} alt="" draggable={false} className={layerClass} style={layerStyle} />
+      )}
       {maskOverlayBase64 && (
         <img src={maskOverlayBase64} alt="" draggable={false} className={layerClass} style={layerStyle} />
       )}

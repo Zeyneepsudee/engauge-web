@@ -10,8 +10,10 @@ Grafik resimlerini sayılara çeviren web uygulaması. Bir grafiğin görselini 
 - **PDF'ten grafik bulma:** 100 sayfaya kadar PDF'teki çizgi grafiklerini kendisi bulup listeler. Hazır olanlar tek Excel dosyasında indirilir.
 - **Eksen kalibrasyonu:** Pikselleri gerçek değerlere çevirir. Doğrusal ve logaritmik eksenlerde, eğik taranmış grafiklerde de çalışır.
 - **Otomatik eğri çıkarma:** Seçilen renkteki eğriyi bulup noktalarını çıkarır.
+- **Bütün çizgileri bulma:** Grafikteki renkli çizgileri tek tıkla, ayrı ayrı çıkarır. Siyah ve gri çizgiler üstüne tıklanarak seçilir.
+- **Güven puanı:** Çizginin ne kadarının resimde net görüldüğünü gösterir. Çizgi kesikse veya aynı renkte başka çizgiler varsa puan düşer, o zaman noktaları kontrol etmek gerekir.
 - **Elle düzenleme:** Nokta ekleme, sürükleme, silme ve geri alma. Eklenen nokta istenirse en yakın eğriye yapışır.
-- **Izgara temizleme:** Arka plandaki kareli çizgileri siler.
+- **Izgara temizleme:** Arka plandaki kareli çizgileri kendiliğinden siler, istenirse kapatılır.
 - **Önizleme:** Çıkan noktaları grafik olarak çizer, interpolasyon ve yumuşatma uygular.
 - **Yaklaşık formül:** Grafiğin üstünde eğriye uyan doğru, parabol, kübik, üstel, doğal logaritma veya sinüs formülünü gösterir.
 - **Dışa aktarma:** Excel, CSV, JSON ve panoya kopyalama.
@@ -49,7 +51,7 @@ Ekranın üstündeki rehber sıradaki adımı gösterir:
 
 1. **Dosya Seç** veya **Örnek grafikle dene**'ye bas.
 2. Eksenlerde değeri yazan 3 noktaya tıkla ve değerlerini gir. Örnek grafikte: sol alt (0, 0), sağ alt (10, 0), sol üst (0, 30). Eksen 1, 10, 100 diye artıyorsa yanındaki kutuyu işaretle.
-3. Sayılara çevirmek istediğin çizginin üstüne tıkla, noktalar kendiliğinden çıkar.
+3. Sayılara çevirmek istediğin çizginin üstüne tıkla, noktalar kendiliğinden çıkar. Birden fazla çizgi varsa **Bütün çizgileri bul**'a bas.
 4. **Excel indir**'e bas. CSV ve JSON için sağdaki tablonun altındaki düğmeleri kullan.
 
 Tam yerine tıklamak için nokta seçerken imlecin yanında büyüteç çıkar. Grafiğin sağ üstündeki düğmelerle de yakınlaştırılır, tutup çekerek kaydırılır. Farenle bir düğmenin üstüne gelince ne işe yaradığı yazar.
@@ -58,7 +60,7 @@ Tam yerine tıklamak için nokta seçerken imlecin yanında büyüteç çıkar. 
 
 Kalibrasyon, 3 veya daha fazla noktadan en küçük kareler yöntemiyle bir dönüşüm matrisi (affine) hesaplar. Bu matris ölçekleme, kaydırma ve döndürmeyi birlikte çözer. Logaritmik eksende hesap değerin `log10`'u ile yapılır, sonuç `10 ** w` ile geri çevrilir.
 
-`sample_graphs` klasöründeki, formülü bilinen 4 grafikte ortalama hata %1'in altındadır.
+`sample_graphs` klasöründeki, formülü bilinen ilk 4 grafikte ortalama hata %1'in altındadır. 05, 06 ve 07 numaralı grafikler ızgara temizleme, bütün çizgileri bulma ve güven puanı gibi özellikleri denemek içindir.
 
 ## Teknolojiler
 

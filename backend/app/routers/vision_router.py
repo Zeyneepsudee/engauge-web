@@ -1,11 +1,15 @@
 import logging
 
+import cv2
 import numpy as np
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 
 from app.models import (
     AutoTraceRequest,
     AutoTraceResponse,
+    FindCurvesRequest,
+    FindCurvesResponse,
+    FoundCurveResponse,
     PickColorRequest,
     PickColorResponse,
     PixelPoint,
@@ -22,7 +26,8 @@ from app.vision.color_filter import (
     mask_to_base64_rgba_png,
     pick_color_bgr,
 )
-from app.vision.curve_tracer import auto_trace_curve, snap_to_curve
+from app.vision.curve_finder import find_curves
+from app.vision.curve_tracer import snap_to_curve, trace_curve
 from app.vision.preprocessor import load_image_bgr, remove_gridlines
 
 logger = logging.getLogger(__name__)
@@ -40,6 +45,10 @@ def open_image(image_id: str) -> np.ndarray:
     except ValueError as error:
         logger.error("Image could not be read (%s): %s", image_id, error)
         raise HTTPException(status_code=500, detail="Görsel okunamadı.")
+
+
+def to_pixel_points(points: list[tuple[float, float]]) -> list[PixelPoint]:
+    return [PixelPoint(px=x, py=y) for x, y in points]
 
 
 # Tıklanan yerdeki çizginin rengini döner
@@ -67,7 +76,7 @@ def preview_mask(request: PreviewMaskRequest) -> PreviewMaskResponse:
 # Seçilen renkteki eğrinin noktalarını çıkarır (eğri yoksa boş liste)
 @router.post("/auto-trace")
 def auto_trace(request: AutoTraceRequest) -> AutoTraceResponse:
-    points = auto_trace_curve(
+    points, confidence = trace_curve(
         open_image(request.image_id),
         request.target_bgr,
         tolerance=request.tolerance,
@@ -75,8 +84,38 @@ def auto_trace(request: AutoTraceRequest) -> AutoTraceResponse:
         roi=request.roi,
         remove_grid=request.remove_grid,
     )
-    logger.info("Auto-trace found %d points", len(points))
-    return AutoTraceResponse(points=[PixelPoint(px=x, py=y) for x, y in points])
+    logger.info("Auto-trace found %d points, confidence %d", len(points), confidence)
+    return AutoTraceResponse(points=to_pixel_points(points), confidence=confidence)
+
+
+# Görseldeki bütün renkli çizgileri tek seferde bulur
+@router.post("/find-curves")
+def find_all_curves(request: FindCurvesRequest) -> FindCurvesResponse:
+    found = find_curves(
+        open_image(request.image_id),
+        tolerance=request.tolerance,
+        num_samples=request.num_samples,
+        axes_area=request.axes_area,
+        inside_axes_only=request.inside_axes_only,
+    )
+    logger.info("Found %d curves", len(found))
+    return FindCurvesResponse(curves=[
+        FoundCurveResponse(
+            bgr=curve.bgr,
+            hex=bgr_to_hex(curve.bgr),
+            points=to_pixel_points(curve.points),
+            confidence=curve.confidence,
+            tolerance=curve.tolerance,
+        )
+        for curve in found
+    ])
+
+
+# Görselin ızgarası silinmiş halini PNG olarak döner
+@router.get("/clean-image/{image_id}")
+def clean_image(image_id: str) -> Response:
+    _, png = cv2.imencode(".png", remove_gridlines(open_image(image_id)))
+    return Response(png.tobytes(), media_type="image/png")
 
 
 # Noktayı yakındaki eğriye yapıştırır
