@@ -53,6 +53,7 @@ export default function App() {
   const [isTracing, setIsTracing] = useState(false)
   const [revealedCurveId, setRevealedCurveId] = useState<string | null>(null)
   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
+  const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
   const [view, setView] = useState<'home' | 'gallery' | 'work'>('home')
   const retraceTimer = useRef(0)
   const lastTraceId = useRef(0)
@@ -267,6 +268,13 @@ export default function App() {
       if (kind === 'axis') return setAxisPoints(current, remove)
       return { ...current, curves: current.curves.map((curve) => ({ ...curve, points: remove(curve.points) })) }
     })
+  }
+
+  // Seçilen nokta başka bir çizgideyse tablo o çizgiyi göstersin
+  function handlePointSelected(pointId: string | null) {
+    setSelectedPointId(pointId)
+    const owner = curves.find((curve) => curve.points.some((point) => point.id === pointId))
+    if (owner && owner.id !== activeCurveId) commit((current) => ({ ...current, active_curve_id: owner.id }))
   }
 
   // --- Eğri işlemleri ---
@@ -535,6 +543,8 @@ export default function App() {
                   activeCurveId={activeCurveId}
                   revealedCurveId={revealedCurveId}
                   pendingPoint={pendingAxis}
+                  selectedPointId={selectedPointId}
+                  onPointSelected={handlePointSelected}
                   onAxisPointClick={(px, py, screen) => setPendingAxis({ px, py, screen })}
                   onCurvePointClick={handleCurvePointClick}
                   onColorPickClick={handleColorPickClick}
@@ -552,6 +562,8 @@ export default function App() {
               curves={curves}
               activeCurveId={activeCurveId}
               isCalibrated={matrix !== null}
+              selectedPointId={selectedPointId}
+              onPointSelected={handlePointSelected}
               onDeletePoint={(_curveId, pointId) => handlePointDeleted('curve', pointId)}
               onSortActiveCurve={handleSortActiveCurve}
               onClearActiveCurve={() => commit((current) => updateCurve(current, activeCurveId, () => ({ points: [] })))}

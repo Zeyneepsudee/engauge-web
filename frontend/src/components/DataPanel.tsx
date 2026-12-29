@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import {
   AlertCircle,
   ArrowUpDown,
@@ -26,6 +27,8 @@ export default function DataPanel({
   curves,
   activeCurveId,
   isCalibrated,
+  selectedPointId,
+  onPointSelected,
   onDeletePoint,
   onSortActiveCurve,
   onClearActiveCurve,
@@ -35,6 +38,12 @@ export default function DataPanel({
   const activeCurve = curves.find((curve) => curve.id === activeCurveId) ?? null
   const points = activeCurve?.points ?? []
   const totalPoints = curves.reduce((sum, curve) => sum + curve.points.length, 0)
+  const selectedRowRef = useRef<HTMLTableRowElement>(null)
+
+  // Grafikte seçilen noktanın satırı tabloda görünür hale gelsin
+  useEffect(() => {
+    selectedRowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [selectedPointId])
 
   return (
     <aside
@@ -99,7 +108,12 @@ export default function DataPanel({
                   <tr
                     key={point.id}
                     data-testid="row"
-                    className="group transition-colors hover:bg-soft/50"
+                    ref={point.id === selectedPointId ? selectedRowRef : undefined}
+                    aria-selected={point.id === selectedPointId}
+                    onClick={() => onPointSelected(point.id)}
+                    className={`group cursor-pointer scroll-my-10 ${
+                      point.id === selectedPointId ? 'bg-marker' : 'hover:bg-soft'
+                    }`}
                   >
                     <td className="num px-2 py-1.5 text-muted">
                       <span className="inline-flex items-center gap-1">
@@ -130,7 +144,10 @@ export default function DataPanel({
                         type="button"
                         data-tip="Bu noktayı siler."
                         aria-label={`${index + 1}. noktayı sil`}
-                        onClick={() => onDeletePoint(activeCurve.id, point.id)}
+                        onClick={(event) => {
+                          event.stopPropagation() // satır da seçilmesin
+                          onDeletePoint(activeCurve.id, point.id)
+                        }}
                         className="rounded p-1 text-muted opacity-60 transition-opacity hover:bg-soft hover:text-danger group-hover:opacity-100"
                       >
                         <X size={13} />
