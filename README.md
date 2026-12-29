@@ -60,7 +60,7 @@ Tam yerine tıklamak için nokta seçerken imlecin yanında büyüteç çıkar. 
 
 Kalibrasyon, 3 veya daha fazla noktadan en küçük kareler yöntemiyle bir dönüşüm matrisi (affine) hesaplar. Bu matris ölçekleme, kaydırma ve döndürmeyi birlikte çözer. Logaritmik eksende hesap değerin `log10`'u ile yapılır, sonuç `10 ** w` ile geri çevrilir.
 
-`sample_graphs` klasöründeki, formülü bilinen 4 grafikte ortalama hata %1'in altındadır.
+`sample_graphs` klasöründeki, formülü bilinen ilk 4 grafikte ortalama hata %1'in altındadır. 05, 06 ve 07 numaralı grafikler ızgara temizleme, bütün çizgileri bulma ve güven puanı gibi özellikleri denemek içindir.
 
 ## Teknolojiler
 
