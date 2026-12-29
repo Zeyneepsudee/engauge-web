@@ -258,6 +258,14 @@ def test_find_curves_skips_colored_title():
     assert [curve.bgr for curve in found] == [pytest.approx(BLUE, abs=5)]
 
 
+def test_find_curves_finds_curve_under_same_colored_line():
+    # Grafiğin üstünde eğriyle aynı renkte süs çizgisi var
+    image = make_graph()
+    cv2.line(image, (20, 20), (580, 20), BLUE, 3)
+    found = find_curves(image, axes_area=(50, 60, 550, 390))
+    assert len(found) == 1 and max_error(found[0].points) < 1.5
+
+
 def test_find_curves_ignores_black_lines():
     assert find_curves(make_graph(BLACK)) == []
 

@@ -91,9 +91,10 @@ def find_curves(
     for color in colors:
         color_tolerance = limit_tolerance(color, colors, tolerance)
         points, confidence = trace_curve(image, color, color_tolerance, num_samples, roi)
+        if points and axes_area and not is_inside(points, axes_area):
+            # Aynı renkteki başlık bulundu, bir de sadece eksenlerin içine bak
+            points, confidence = trace_curve(image, color, color_tolerance, num_samples, axes_area)
         if not points or confidence < MIN_CONFIDENCE:
-            continue
-        if axes_area and not is_inside(points, axes_area):
             continue
         is_wide = points[-1][0] - points[0][0] > MIN_CURVE_WIDTH * image.shape[1]
         if is_wide and is_thin(create_color_mask(image, color, color_tolerance)):
