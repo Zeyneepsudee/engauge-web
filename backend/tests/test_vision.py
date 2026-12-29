@@ -85,14 +85,6 @@ def test_pick_color(offset):
     assert color == pytest.approx(BLUE, abs=5)
 
 
-def test_pick_color_ignores_gridline():
-    # Tıklanan yer ızgara çizgisinin üstünde, eğri birkaç piksel altta
-    image = make_graph()
-    y = round(float(sine_y(100)))
-    assert image[y - 6, 100].tolist() == list(GRID)
-    assert pick_color_bgr(image, 100, y - 6) == pytest.approx(BLUE, abs=5)
-
-
 def test_bgr_to_hex():
     assert bgr_to_hex((94, 197, 34)) == "#22c55e"
 
@@ -218,3 +210,11 @@ def test_vision_endpoints(image_id):
 ])
 def test_missing_image_returns_404(path, extra):
     assert client.post(f"/api/vision/{path}", json={"image_id": "yok", **extra}).status_code == 404
+
+
+def test_pick_color_ignores_gridline():
+    # Tıklanan yer ızgara çizgisinin üstünde, eğri birkaç piksel altta
+    image = make_graph()
+    y = round(float(sine_y(100)))
+    assert image[y - 6, 100].tolist() == list(GRID)
+    assert pick_color_bgr(image, 100, y - 6) == pytest.approx(BLUE, abs=5)
