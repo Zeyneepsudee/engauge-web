@@ -1,141 +1,164 @@
-import { ChartLine, FolderOpen, ImageUp, Maximize, Redo2, Save, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChartLine, FolderOpen, House, Images, ImageUp, PanelLeft, Redo2, Save, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { InteractionMode } from '../types/api'
 import { MODES } from '../utils/modes'
+import { IMAGE_TYPES, SECONDARY_BUTTON, TOP_BUTTON } from '../utils/styles'
+import FileButton from './FileButton'
 
 interface ToolbarProps {
   mode: InteractionMode
   hasImage: boolean
+  isHome: boolean
+  onGoHome: () => void
+  graphCount: number // PDF'te bulunan grafik sayısı
+  onOpenGallery: () => void
   isUploading: boolean
   canUndo: boolean
   canRedo: boolean
+  isSidebarOpen: boolean
+  onToggleSidebar: () => void
   onModeChange: (mode: InteractionMode) => void
   onUploadImage: (file: File) => void
   onUndo: () => void
   onRedo: () => void
-  onZoom: (action: 'in' | 'out' | 'fit') => void
   onSaveProject: () => void
   onLoadProject: (file: File) => void
   onOpenPreview: () => void
 }
 
 export default function Toolbar(props: ToolbarProps) {
-  const { mode, hasImage } = props
+  const { hasImage, isSidebarOpen } = props
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 overflow-x-auto border-b border-slate-800 bg-slate-900 px-4">
-      <h1 className="text-sm font-semibold whitespace-nowrap">Engauge Studio</h1>
-
-      <FileButton
-        accept="image/png,image/jpeg,image/bmp,image/webp,image/tiff,application/pdf"
-        disabled={props.isUploading}
-        onSelect={props.onUploadImage}
-      >
-        <ImageUp size={16} />
-        {props.isUploading ? 'Yükleniyor…' : 'Görsel Yükle'}
-      </FileButton>
-
-      <div role="group" aria-label="Çalışma modu" className="flex rounded-md border border-slate-800 bg-slate-950 p-0.5">
-        {MODES.map(({ mode: itemMode, label, icon: Icon }, index) => (
+    <header className="shrink-0 border-b border-line bg-panel">
+      <div className="flex min-h-14 flex-wrap items-center gap-1 border-b border-line px-4 py-2">
+        <h1 className="mr-4 flex items-center gap-2.5 text-lg font-semibold whitespace-nowrap">
+          <img src="/favicon.svg" alt="" className="size-8" />
+          Engauge Studio
+        </h1>
+        {!props.isHome && (
           <button
-            key={itemMode}
             type="button"
-            title={`${label} (${index + 1})`}
-            aria-pressed={mode === itemMode}
-            disabled={!hasImage}
-            onClick={() => props.onModeChange(itemMode)}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs whitespace-nowrap disabled:opacity-40 ${
-              mode === itemMode ? 'bg-slate-700 text-cyan-300' : 'text-slate-300 hover:text-white'
-            }`}
+            data-tip="Açılış ekranına döner. Yaptıkların silinmez."
+            onClick={props.onGoHome}
+            className={TOP_BUTTON}
           >
-            <Icon size={15} />
-            {label}
+            <House size={16} />
+            Ana sayfa
           </button>
-        ))}
-      </div>
-
-      <div className="flex">
-        <IconButton icon={Undo2} label="Geri Al (Ctrl+Z)" disabled={!props.canUndo} onClick={props.onUndo} />
-        <IconButton icon={Redo2} label="Yinele (Ctrl+Y)" disabled={!props.canRedo} onClick={props.onRedo} />
-      </div>
-
-      <div className="flex">
-        <IconButton icon={ZoomOut} label="Uzaklaştır" disabled={!hasImage} onClick={() => props.onZoom('out')} />
-        <IconButton icon={ZoomIn} label="Yakınlaştır" disabled={!hasImage} onClick={() => props.onZoom('in')} />
-        <IconButton icon={Maximize} label="Sığdır" disabled={!hasImage} onClick={() => props.onZoom('fit')} />
-      </div>
-
-      <div className="ml-auto flex items-center gap-2">
-        <FileButton accept=".json,application/json" onSelect={props.onLoadProject}>
-          <FolderOpen size={16} />
-          Proje Aç
-        </FileButton>
-        <button type="button" disabled={!hasImage} onClick={props.onSaveProject} className={BUTTON_STYLE}>
-          <Save size={16} />
-          Kaydet
-        </button>
-        <button
-          type="button"
-          disabled={!hasImage}
-          onClick={props.onOpenPreview}
-          className="flex items-center gap-1.5 rounded-md bg-cyan-400 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-slate-950 hover:bg-cyan-300 disabled:opacity-40"
+        )}
+        {!props.isHome && (
+          <FileButton
+            accept={IMAGE_TYPES}
+            disabled={props.isUploading}
+            className={TOP_BUTTON}
+            tip="Başka bir resim veya PDF açar, şu anki çalışma kapanır."
+            onSelect={props.onUploadImage}
+          >
+            <ImageUp size={16} />
+            {props.isUploading ? 'Yükleniyor…' : 'Yeni dosya'}
+          </FileButton>
+        )}
+        <FileButton
+          accept=".json,application/json"
+          className={TOP_BUTTON}
+          tip="Daha önce kaydettiğin .json proje dosyasını açar."
+          onSelect={props.onLoadProject}
         >
-          <ChartLine size={16} />
-          Grafik Önizle
-        </button>
+          <FolderOpen size={16} />
+          Proje aç
+        </FileButton>
+        {props.graphCount > 0 && (
+          <button
+            type="button"
+            data-tip="PDF'te bulunan grafiklerin listesine döner. Bu grafikte yaptıkların saklanır."
+            onClick={props.onOpenGallery}
+            className={TOP_BUTTON}
+          >
+            <Images size={16} />
+            Grafikler ({props.graphCount})
+          </button>
+        )}
+        {hasImage && (
+          <>
+            <button
+              type="button"
+              data-tip="Çalışmanı .json dosyası olarak kaydeder, sonra kaldığın yerden devam edersin."
+              onClick={props.onSaveProject}
+              className={TOP_BUTTON}
+            >
+              <Save size={16} />
+              Projeyi kaydet
+            </button>
+            <IconButton icon={Undo2} label="Geri Al" tip="Son yaptığın işlemi geri alır. (Ctrl+Z)" disabled={!props.canUndo} onClick={props.onUndo} />
+            <IconButton icon={Redo2} label="Yinele" tip="Geri aldığın işlemi tekrar yapar. (Ctrl+Y)" disabled={!props.canRedo} onClick={props.onRedo} />
+          </>
+        )}
       </div>
+
+      {hasImage && (
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+          <button
+            type="button"
+            aria-expanded={isSidebarOpen}
+            data-tip="Çizgiler, eksenler ve ince ayarların olduğu sol paneli açar veya kapatır."
+            onClick={props.onToggleSidebar}
+            className={SECONDARY_BUTTON}
+          >
+            <PanelLeft size={16} />
+            {isSidebarOpen ? 'Paneli gizle' : 'Paneli göster'}
+          </button>
+          <ModeButtons mode={props.mode} onModeChange={props.onModeChange} />
+          <button
+            type="button"
+            data-tip="Bulunan noktaları yeni bir grafik olarak çizer. Yumuşatma ve ara nokta ekleme de burada."
+            onClick={props.onOpenPreview}
+            className={`${SECONDARY_BUTTON} ml-auto`}
+          >
+            <ChartLine size={16} />
+            Grafik önizle
+          </button>
+        </div>
+      )}
     </header>
   )
 }
 
-const BUTTON_STYLE =
-  'flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-xs whitespace-nowrap text-slate-200 hover:bg-slate-800 disabled:opacity-40'
-
-interface IconButtonProps { icon: LucideIcon; label: string; disabled: boolean; onClick: () => void }
-
-function IconButton({ icon: Icon, label, disabled, onClick }: IconButtonProps) {
+function ModeButtons({ mode, onModeChange }: Pick<ToolbarProps, 'mode' | 'onModeChange'>) {
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="rounded p-2 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-40"
-    >
-      <Icon size={16} />
-    </button>
+    <div role="group" aria-label="Çalışma modu" className="flex rounded-md border border-line bg-paper p-0.5">
+      {MODES.map(({ mode: itemMode, label, tip, icon: Icon }) => (
+        <button
+          key={itemMode}
+          type="button"
+          data-tip={tip}
+          aria-pressed={mode === itemMode}
+          onClick={() => onModeChange(itemMode)}
+          className={`flex items-center gap-1.5 rounded px-2.5 py-1.5 text-sm whitespace-nowrap ${
+            mode === itemMode ? 'bg-accent font-medium text-white' : 'text-ink hover:bg-soft'
+          }`}
+        >
+          <Icon size={15} />
+          {label}
+        </button>
+      ))}
+    </div>
   )
 }
 
-interface FileButtonProps {
-  accept: string
-  disabled?: boolean
-  onSelect: (file: File) => void
-  children: React.ReactNode
-}
+interface IconButtonProps { icon: LucideIcon; label: string; tip: string; disabled: boolean; onClick: () => void }
 
-// Dosya seçme penceresini açan buton (asıl input gizli)
-function FileButton({ accept, disabled = false, onSelect, children }: FileButtonProps) {
+function IconButton({ icon: Icon, label, tip, disabled, onClick }: IconButtonProps) {
   return (
-    <label
-      className={`${BUTTON_STYLE} focus-within:outline-2 focus-within:outline-cyan-400 ${
-        disabled ? 'opacity-40' : 'cursor-pointer'
-      }`}
+    <button
+      type="button"
+      data-tip={tip}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="rounded p-2 hover:bg-soft disabled:opacity-40"
     >
-      {children}
-      <input
-        type="file"
-        accept={accept}
-        disabled={disabled}
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) onSelect(file)
-          // Aynı dosya tekrar seçilirse de onChange çalışsın
-          event.target.value = ''
-        }}
-      />
-    </label>
+      <Icon size={18} />
+    </button>
   )
 }

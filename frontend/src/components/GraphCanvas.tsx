@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent, PointerEvent } from "react";
-import { ImagePlus } from "lucide-react";
+import { ImagePlus, Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { GraphCanvasProps, PointKind } from "../types/api";
+import MagnifierLoupe from "./MagnifierLoupe";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 20;
@@ -10,6 +12,10 @@ const HIT_RADIUS = 10; // noktayı yakalama mesafesi (ekran pikseli)
 const CLICK_TOLERANCE = 4; // bundan az hareket tıklama sayılır
 const BUTTON_ZOOM = 1.5;
 const ZOOM_DURATION = 160; // ms
+const REVEAL_DURATION = 900; // ms
+const LOUPE_SIZE = 160;
+const LOUPE_GAP = 24; // büyüteç ile imleç arasındaki boşluk
+const LOUPE_MAX_SCALE = 4; // grafik bundan fazla büyütüldüyse büyütece gerek kalmaz
 
 // Görselin ekrandaki yeri: ekran = görsel * scale + (tx, ty)
 interface View {
@@ -63,7 +69,7 @@ const formatNumber = (value: number) => String(Number(value.toPrecision(6)));
 
 export default function GraphCanvas(props: GraphCanvasProps) {
   const {
-    imageUrl, maskOverlayBase64, mode, axisPoints, curves, activeCurveId, zoomRequest,
+    imageUrl, maskOverlayBase64, mode, axisPoints, curves, activeCurveId, revealedCurveId, pendingPoint,
     onAxisPointClick, onCurvePointClick, onColorPickClick,
     onPointMoved, onPointDeleted, onCursorMove, onImageLoaded,
   } = props;
@@ -72,15 +78,14 @@ export default function GraphCanvas(props: GraphCanvasProps) {
   const gestureRef = useRef<Gesture | null>(null);
   const animationRef = useRef(0);
   const isFittedRef = useRef(true); // kullanıcı görünümü değiştirmediyse true
-  const lastSeqRef = useRef<number | null>(null);
 
   const [view, setView] = useState<View>({ scale: 1, tx: 0, ty: 0 });
   const viewRef = useRef(view); // olay fonksiyonları hep güncel değeri okusun
-  const [loaded, setLoaded] = useState<{ url: string; w: number; h: number } | null>(null);
+  const [loaded, setLoaded] = useState<{ url: string; w: number; h: number; image: HTMLImageElement } | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [cursor, setCursor] = useState<XY | null>(null);
   const [dragged, setDragged] = useState<Marker | null>(null);
-  const [boxWidth, setBoxWidth] = useState(0);
+  const [boxSize, setBoxSize] = useState({ width: 0, height: 0 });
   const [isPanning, setIsPanning] = useState(false);
 
   // Yeni görsel yüklenene kadar eskisinin boyutunu kullanma
@@ -165,20 +170,12 @@ export default function GraphCanvas(props: GraphCanvasProps) {
     if (!box || !sizeW) return;
     fitToScreen();
     const observer = new ResizeObserver(() => {
-      setBoxWidth(box.clientWidth);
+      setBoxSize({ width: box.clientWidth, height: box.clientHeight });
       if (isFittedRef.current) fitToScreen();
     });
     observer.observe(box);
     return () => observer.disconnect();
   }, [imageUrl, fitToScreen, sizeW]);
-
-  // Araç çubuğundan gelen zoom istekleri (her seq bir kez işlenir)
-  useEffect(() => {
-    if (!zoomRequest || zoomRequest.seq === lastSeqRef.current) return;
-    lastSeqRef.current = zoomRequest.seq;
-    if (zoomRequest.action === "fit") fitToScreen();
-    else animateZoom(zoomRequest.action === "in" ? BUTTON_ZOOM : 1 / BUTTON_ZOOM);
-  }, [zoomRequest, fitToScreen, animateZoom]);
 
   useEffect(() => () => cancelAnimationFrame(animationRef.current), []);
 
@@ -287,7 +284,11 @@ export default function GraphCanvas(props: GraphCanvasProps) {
     const dx = point.x - gesture.start.x;
     const dy = point.y - gesture.start.y;
 
-    if (gesture.type === "pan") {
+    // Nokta seçerken fare basılı tutulup çekilirse tıklama değil kaydırma sayılır
+    if (gesture.type === "click" && Math.hypot(dx, dy) >= CLICK_TOLERANCE) {
+      gestureRef.current = { type: "pan", start: point, startView: viewRef.current };
+      setIsPanning(true);
+    } else if (gesture.type === "pan") {
       isFittedRef.current = false;
       const { scale, tx, ty } = gesture.startView;
       applyView({ scale, tx: tx + dx, ty: ty + dy });
@@ -304,7 +305,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
     }
   };
 
-  const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
+  const handlePointerUp = () => {
     const gesture = gestureRef.current;
     endGesture();
     if (!gesture || !size) return;
@@ -313,14 +314,14 @@ export default function GraphCanvas(props: GraphCanvasProps) {
       onPointMoved(dragged.kind, dragged.id, dragged.px, dragged.py);
     }
     if (gesture.type === "click") {
-      const end = getMousePosition(event);
-      const distance = Math.hypot(end.x - gesture.start.x, end.y - gesture.start.y);
-      if (distance >= CLICK_TOLERANCE) return;
       const { px, py } = toPixel(viewRef.current, gesture.start);
       if (px < -0.5 || py < -0.5 || px > size.w - 0.5 || py > size.h - 0.5) return;
       const x = clamp(px, 0, size.w - 1);
       const y = clamp(py, 0, size.h - 1);
-      if (mode === "calibrate") onAxisPointClick(x, y);
+      if (mode === "calibrate") {
+        const box = containerRef.current!.getBoundingClientRect();
+        onAxisPointClick(x, y, { x: box.left + gesture.start.x, y: box.top + gesture.start.y });
+      }
       else if (mode === "manual_point") onCurvePointClick(x, y);
       else if (mode === "color_pick") onColorPickClick(x, y);
     }
@@ -349,10 +350,10 @@ export default function GraphCanvas(props: GraphCanvasProps) {
 
   if (!imageUrl) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-950 p-6 text-center">
-        <ImagePlus className="h-10 w-10 text-slate-600" aria-hidden="true" />
-        <p className="font-medium text-slate-200">Henüz görsel yok</p>
-        <p className="max-w-xs text-sm text-slate-400">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-paper p-6 text-center">
+        <ImagePlus className="h-10 w-10 text-muted" aria-hidden="true" />
+        <p className="font-medium text-ink">Henüz görsel yok</p>
+        <p className="max-w-xs text-sm text-muted">
           Sayısallaştırmak istediğin grafiğin görselini yükleyerek başla.
         </p>
       </div>
@@ -361,7 +362,12 @@ export default function GraphCanvas(props: GraphCanvasProps) {
 
   const hovered = cursor && !dragged && mode !== "color_pick" ? findMarker(cursor, view) : null;
   const showCrosshair =
-    cursor !== null && !isPanning && ["calibrate", "manual_point", "color_pick"].includes(mode);
+    cursor !== null && !isPanning && !pendingPoint && ["calibrate", "manual_point", "color_pick"].includes(mode);
+
+  const pendingScreen = pendingPoint && toScreen(view, pendingPoint.px, pendingPoint.py);
+  const cursorPixel = cursor && toPixel(view, cursor);
+  const isCursorOnImage =
+    cursorPixel !== null && cursorPixel.px >= 0 && cursorPixel.py >= 0 && cursorPixel.px < sizeW && cursorPixel.py < sizeH;
 
   let cursorStyle = mode === "pan" ? "grab" : mode === "erase" ? "default" : "crosshair";
   if (hovered) cursorStyle = mode === "erase" ? "pointer" : "move";
@@ -389,7 +395,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full touch-none select-none overflow-hidden bg-slate-950"
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-paper"
       style={{ cursor: cursorStyle }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -403,11 +409,11 @@ export default function GraphCanvas(props: GraphCanvasProps) {
         src={imageUrl}
         alt="Yüklenen grafik"
         draggable={false}
-        className={layerClass}
+        className={`${layerClass} shadow-lg`}
         style={layerStyle}
         onLoad={(event) => {
           const img = event.currentTarget;
-          setLoaded({ url: imageUrl, w: img.naturalWidth, h: img.naturalHeight });
+          setLoaded({ url: imageUrl, w: img.naturalWidth, h: img.naturalHeight, image: img });
           onImageLoaded?.(img);
         }}
         onError={() => setFailedUrl(imageUrl)}
@@ -423,6 +429,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
             .filter((curve) => curve.visible)
             .map((curve) => {
               const isActive = curve.id === activeCurveId;
+              const isRevealed = curve.id === revealedCurveId;
               const points = curve.points.map((p) => ({ id: p.id, ...screenOf("curve", p) }));
               return (
                 <g key={curve.id} data-curve={curve.id} opacity={isActive ? 1 : 0.6}>
@@ -431,8 +438,10 @@ export default function GraphCanvas(props: GraphCanvasProps) {
                     fill="none"
                     stroke={curve.color_hex}
                     strokeWidth={1.5}
+                    pathLength={1}
+                    className={isRevealed ? "draw-line" : undefined}
                   />
-                  {points.map((p) => (
+                  {points.map((p, index) => (
                     <circle
                       key={p.id}
                       data-point={p.id}
@@ -440,8 +449,10 @@ export default function GraphCanvas(props: GraphCanvasProps) {
                       cy={p.y}
                       r={isHovered("curve", p.id) ? 7 : isActive ? 5 : 4}
                       fill={curve.color_hex}
-                      stroke="#020617"
+                      stroke="#1f2529"
                       strokeWidth={1.5}
+                      className={isRevealed ? "pop-in" : undefined}
+                      style={isRevealed ? { animationDelay: `${(index / points.length) * REVEAL_DURATION}ms` } : undefined}
                     />
                   ))}
                 </g>
@@ -452,12 +463,12 @@ export default function GraphCanvas(props: GraphCanvasProps) {
             const { x, y } = screenOf("axis", point);
             const r = isHovered("axis", point.id) ? 9 : 7;
             // Sağ kenara yakınsa etiketi sola yaz
-            const flip = x > boxWidth - 120;
+            const flip = x > boxSize.width - 120;
             return (
               <g key={point.id} data-point={point.id}>
                 <path
                   d={`M${x},${y - r} L${x + r},${y} L${x},${y + r} L${x - r},${y} Z`}
-                  fill="#ef4444"
+                  fill="#d6301f"
                   stroke="#ffffff"
                   strokeWidth={1.5}
                 />
@@ -467,8 +478,8 @@ export default function GraphCanvas(props: GraphCanvasProps) {
                   textAnchor={flip ? "end" : "start"}
                   fontSize={12}
                   fontWeight={600}
-                  fill="#ffffff"
-                  stroke="#020617"
+                  fill="#1f2529"
+                  stroke="#ffffff"
                   strokeWidth={3}
                   strokeLinejoin="round"
                   paintOrder="stroke"
@@ -479,8 +490,17 @@ export default function GraphCanvas(props: GraphCanvasProps) {
             );
           })}
 
+          {pendingScreen && (
+            <g data-pending stroke="#d6301f" strokeWidth={2} fill="none">
+              <line x1={0} x2="100%" y1={pendingScreen.y} y2={pendingScreen.y} strokeDasharray="6 4" opacity={0.6} />
+              <line y1={0} y2="100%" x1={pendingScreen.x} x2={pendingScreen.x} strokeDasharray="6 4" opacity={0.6} />
+              <circle cx={pendingScreen.x} cy={pendingScreen.y} r={10} strokeWidth={3} />
+              <circle cx={pendingScreen.x} cy={pendingScreen.y} r={3} fill="#d6301f" />
+            </g>
+          )}
+
           {showCrosshair && (
-            <g data-crosshair stroke="#0891b2" strokeWidth={1} opacity={0.8}>
+            <g data-crosshair stroke="#0b6e4f" strokeWidth={1} opacity={0.8}>
               <line x1={0} x2="100%" y1={cursor.y} y2={cursor.y} />
               <line y1={0} y2="100%" x1={cursor.x} x2={cursor.x} />
             </g>
@@ -489,15 +509,54 @@ export default function GraphCanvas(props: GraphCanvasProps) {
       )}
 
       {!size && (
-        <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
+        <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">
           {failedUrl === imageUrl ? "Görsel yüklenemedi." : "Görsel yükleniyor…"}
         </p>
       )}
       {size && (
-        <span className="pointer-events-none absolute bottom-3 right-3 rounded bg-slate-900/90 px-2 py-1 text-xs text-slate-300 tabular-nums">
-          %{Math.round(view.scale * 100)}
-        </span>
+        // Düğmelere basınca altındaki grafiğe tıklanmış sayılmasın
+        <div
+          className="absolute top-3 right-3 flex cursor-default items-center rounded-md border border-line bg-panel text-ink shadow-lg"
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerMove={(event) => {
+            event.stopPropagation();
+            handlePointerLeave();
+          }}
+        >
+          <ZoomButton icon={ZoomOut} label="Uzaklaştır" tip="Grafiği küçültür." onClick={() => animateZoom(1 / BUTTON_ZOOM)} />
+          <span className="w-12 text-center text-xs tabular-nums">%{Math.round(view.scale * 100)}</span>
+          <ZoomButton
+            icon={ZoomIn}
+            label="Yakınlaştır"
+            tip="Grafiği büyütür. Fare tekerleği veya iki parmakla da olur. Büyüyünce tutup çekerek kaydırırsın."
+            onClick={() => animateZoom(BUTTON_ZOOM)}
+          />
+          <ZoomButton icon={Maximize} label="Sığdır" tip="Grafiğin tamamını ekrana sığdırır." onClick={fitToScreen} />
+        </div>
+      )}
+
+      {/* Nokta seçerken imlecin yanında duran büyüteç; kenara gelince öbür tarafa geçer */}
+      {size && showCrosshair && isCursorOnImage && cursorPixel && view.scale < LOUPE_MAX_SCALE && (
+        <div
+          className="pointer-events-none absolute shadow-xl"
+          style={{
+            left: cursor.x + LOUPE_GAP + LOUPE_SIZE > boxSize.width ? cursor.x - LOUPE_GAP - LOUPE_SIZE : cursor.x + LOUPE_GAP,
+            top: clamp(cursor.y - LOUPE_GAP - LOUPE_SIZE, 0, Math.max(boxSize.height - LOUPE_SIZE, 0)),
+          }}
+        >
+          <MagnifierLoupe imageElement={size.image} cursorPx={cursorPixel.px} cursorPy={cursorPixel.py} size={LOUPE_SIZE} />
+        </div>
       )}
     </div>
+  );
+}
+
+interface ZoomButtonProps { icon: LucideIcon; label: string; tip: string; onClick: () => void }
+
+function ZoomButton({ icon: Icon, label, tip, onClick }: ZoomButtonProps) {
+  return (
+    <button type="button" aria-label={label} data-tip={tip} onClick={onClick} className="rounded p-2.5 hover:bg-soft">
+      <Icon size={18} />
+    </button>
   );
 }

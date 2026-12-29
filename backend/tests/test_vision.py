@@ -85,6 +85,13 @@ def test_pick_color(offset):
     assert color == pytest.approx(BLUE, abs=5)
 
 
+# Boş zemine tıklanınca renk yerine açıklayıcı hata dönmeli
+def test_pick_color_on_background(image_id):
+    response = client.post("/api/vision/pick-color", json={"image_id": image_id, "px": 144, "py": 5})
+    assert response.status_code == 400
+    assert "çizgi yok" in response.json()["detail"]
+
+
 def test_bgr_to_hex():
     assert bgr_to_hex((94, 197, 34)) == "#22c55e"
 

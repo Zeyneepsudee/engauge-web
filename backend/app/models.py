@@ -71,6 +71,11 @@ class ImageUploadResponse(BaseModel):
     url: str
 
 
+# PDF'te bulunan bir grafik ve olduğu sayfa
+class FoundGraph(ImageUploadResponse):
+    page_number: int
+
+
 class CalibrateRequest(BaseModel):
     calibration: CalibrationConfig
     curves: list[CurveSeries] = []

@@ -20,7 +20,7 @@ export default function MagnifierLoupe({
     canvas.width = Math.round(size * dpr);
     canvas.height = Math.round(size * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#020617";
+    ctx.fillStyle = "#f4f5f6";
     ctx.fillRect(0, 0, size, size);
 
     if (!imageElement?.naturalWidth || cursorPx === null || cursorPy === null) return;
@@ -57,16 +57,16 @@ export default function MagnifierLoupe({
       ctx.moveTo(c, c + gap); ctx.lineTo(c, size);
       ctx.stroke();
     };
-    drawCross("rgba(2, 6, 23, 0.6)", 3);
-    drawCross("#22d3ee", 1);
+    drawCross("rgba(255, 255, 255, 0.8)", 3);
+    drawCross("#d6301f", 1);
   }, [imageElement, cursorPx, cursorPy, zoomFactor, size]);
 
   const hasCursor = cursorPx !== null && cursorPy !== null;
 
   return (
-    <div className="inline-block overflow-hidden rounded-md border border-slate-700 bg-slate-900">
+    <div className="inline-block overflow-hidden rounded-md border border-line bg-panel">
       <canvas ref={canvasRef} style={{ width: size, height: size }} className="block" />
-      <div className="border-t border-slate-700 py-1 text-center text-xs text-slate-300 tabular-nums">
+      <div className="border-t border-line py-1 text-center text-xs text-ink tabular-nums">
         {hasCursor ? `${cursorPx.toFixed(1)}, ${cursorPy.toFixed(1)} px` : "– , – px"}
       </div>
     </div>

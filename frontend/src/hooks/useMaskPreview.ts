@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { getErrorMessage, previewMask } from '../api/client'
-import type { TraceSettings } from '../components/ControlSidebar'
+import type { LineColor, TraceSettings } from '../components/ControlSidebar'
 import type { ShowToast } from './useToasts'
 
 const REQUEST_DELAY_MS = 150
 
 // Maske önizlemesi açıkken renk veya ayar değiştikçe maskeyi yeniler
 export function useMaskPreview(
-  imageId: string | null, settings: TraceSettings, showToast: ShowToast,
+  imageId: string | null, target: LineColor | null, settings: TraceSettings, showToast: ShowToast,
 ): string | null {
   const [mask, setMask] = useState<{ imageId: string; png: string } | null>(null)
-  const { target, tolerance, removeGrid, showMask } = settings
+  const { tolerance, removeGrid, showMask } = settings
 
   useEffect(() => {
     if (!imageId || !target || !showMask) return

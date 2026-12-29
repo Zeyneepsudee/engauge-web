@@ -6,7 +6,8 @@ Grafik resimlerini sayılara çeviren web uygulaması. Bir grafiğin görselini 
 
 ## Özellikler
 
-- **Dosya türleri:** PNG, JPG, BMP, WEBP, TIFF ve PDF (ilk sayfa).
+- **Dosya türleri:** PNG, JPG, BMP, WEBP, TIFF ve PDF.
+- **PDF'ten grafik bulma:** 100 sayfaya kadar PDF'teki çizgi grafiklerini kendisi bulup listeler. Hazır olanlar tek Excel dosyasında indirilir.
 - **Eksen kalibrasyonu:** Pikselleri gerçek değerlere çevirir. Doğrusal ve logaritmik eksenlerde, eğik taranmış grafiklerde de çalışır.
 - **Otomatik eğri çıkarma:** Seçilen renkteki eğriyi bulup noktalarını çıkarır.
 - **Elle düzenleme:** Nokta ekleme, sürükleme, silme ve geri alma. Eklenen nokta istenirse en yakın eğriye yapışır.
@@ -44,13 +45,14 @@ Komut eksik paketleri kurar, backend'i ve frontend'i birlikte başlatır. İlk �
 
 ## Kullanım
 
-1. **Görsel yükle** veya **Örnek grafikle dene**'ye bas.
-2. Eksenlerde değeri yazan 3 noktaya tıkla ve değerlerini gir. Örnek grafikte: sol alt (0, 0), sağ alt (10, 0), sol üst (0, 30).
-3. Çıkarmak istediğin eğrinin üzerine tıkla.
-4. **Eğriyi çıkar**'a bas.
-5. Sağ panelden indir.
+Ekranın üstündeki rehber sıradaki adımı gösterir:
 
-Eksen 1, 10, 100 diye artıyorsa sol panelden **Log10** seç.
+1. **Dosya Seç** veya **Örnek grafikle dene**'ye bas.
+2. Eksenlerde değeri yazan 3 noktaya tıkla ve değerlerini gir. Örnek grafikte: sol alt (0, 0), sağ alt (10, 0), sol üst (0, 30). Eksen 1, 10, 100 diye artıyorsa yanındaki kutuyu işaretle.
+3. Sayılara çevirmek istediğin çizginin üstüne tıkla, noktalar kendiliğinden çıkar.
+4. **Excel indir**'e bas. CSV ve JSON için sağdaki tablonun altındaki düğmeleri kullan.
+
+Tam yerine tıklamak için nokta seçerken imlecin yanında büyüteç çıkar. Grafiğin sağ üstündeki düğmelerle de yakınlaştırılır, tutup çekerek kaydırılır. Farenle bir düğmenin üstüne gelince ne işe yaradığı yazar.
 
 ## Nasıl çalışır?
 
@@ -72,7 +74,7 @@ backend/
     models.py        Ortak veri modelleri
     storage.py       Görsel kaydetme ve okuma
     calibration.py   Pikselden gerçek değere dönüşüm
-    vision/          Renk seçme, maske, otomatik eğri çıkarma
+    vision/          Renk seçme, maske, otomatik eğri çıkarma, PDF'te grafik bulma
     export/          Sıralama, interpolasyon, dosya çıktıları
     routers/         Vision ve export API adresleri
   tests/             Testler

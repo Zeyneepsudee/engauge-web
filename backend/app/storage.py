@@ -6,6 +6,8 @@ import cv2
 import numpy as np
 import pypdfium2 as pdfium
 
+from app.vision.graph_finder import crop_graphs
+
 logger = logging.getLogger(__name__)
 
 # Görsellerin kaydedileceği klasör (yoksa oluşturulur)
@@ -17,15 +19,37 @@ ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".bmp", ".webp"]
 # Tarayıcı bunları gösteremez, PNG'ye çevirip saklıyoruz
 CONVERTED_EXTENSIONS = [".pdf", ".tif", ".tiff"]
 
+PDF_SCALE = 200 / 72  # 200 DPI
+MAX_PDF_PAGES = 100
 
-# PDF'in ilk sayfasını görsele çevirir (200 DPI), açılamazsa None döner
+
+# PDF'in ilk sayfasını görsele çevirir, açılamazsa None döner
 def read_pdf_page(file_bytes: bytes) -> np.ndarray | None:
     try:
         page = pdfium.PdfDocument(file_bytes)[0]
-        return page.render(scale=200 / 72).to_numpy()
+        return page.render(scale=PDF_SCALE).to_numpy()
     except pdfium.PdfiumError as error:
         logger.warning("PDF could not be opened: %s", error)
         return None
+
+
+# PDF'in bütün sayfalarındaki grafikleri bulup kaydeder: (sayfa no, kimlik, genişlik, yükseklik)
+def save_pdf_graphs(file_bytes: bytes) -> list[tuple[int, str, int, int]]:
+    try:
+        document = pdfium.PdfDocument(file_bytes)
+    except pdfium.PdfiumError as error:
+        logger.warning("PDF could not be opened: %s", error)
+        raise ValueError("PDF açılamadı. Dosya bozuk veya şifreli olabilir.")
+    if len(document) > MAX_PDF_PAGES:
+        raise ValueError(f"PDF en fazla {MAX_PDF_PAGES} sayfa olabilir.")
+
+    graphs = []
+    for page_number, page in enumerate(document, start=1):
+        for graph in crop_graphs(page.render(scale=PDF_SCALE).to_numpy()):
+            png_bytes = cv2.imencode(".png", graph)[1].tobytes()
+            graphs.append((page_number, *save_uploaded_image(png_bytes, "graph.png")))
+    logger.info("Found %d graphs in %d pages", len(graphs), len(document))
+    return graphs
 
 
 def save_uploaded_image(file_bytes: bytes, original_filename: str) -> tuple[str, int, int]:

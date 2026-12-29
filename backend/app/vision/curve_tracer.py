@@ -1,8 +1,8 @@
 import cv2
 import numpy as np
 
-from app.vision.color_filter import BACKGROUND_DISTANCE, create_color_mask, pick_color_bgr
-from app.vision.preprocessor import GRAY_CHROMA, color_distance, get_background_bgr, remove_gridlines, to_lab
+from app.vision.color_filter import create_color_mask, is_background, pick_color_bgr
+from app.vision.preprocessor import GRAY_CHROMA, remove_gridlines, to_lab
 
 MIN_AXIS_RATIO = 0.5  # görselin yarısından uzun düz çizgi eksen sayılır
 SMALL_GAP = 10  # noktalı çizgilerdeki gibi küçük dikey boşluklar (piksel)
@@ -142,8 +142,7 @@ def snap_to_curve(
     # Renk verilmediyse çevredeki belirgin çizginin rengini kullan
     if target_bgr is None:
         target_bgr = pick_color_bgr(img_bgr, round(px), round(py), search_radius)
-        background = np.array([[get_background_bgr(img_bgr)]], np.uint8)
-        if color_distance(background, target_bgr)[0, 0] <= BACKGROUND_DISTANCE:
+        if is_background(img_bgr, target_bgr):
             return px, py, False
 
     # Bütün görsel yerine tıklanan yerin çevresine bakmak yeterli

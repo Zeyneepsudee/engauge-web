@@ -82,6 +82,11 @@ export interface ImageUploadResponse {
   url: string;
 }
 
+// PDF'te bulunan bir grafik ve olduğu sayfa
+export interface FoundGraph extends ImageUploadResponse {
+  page_number: number;
+}
+
 export interface CalibrateRequest {
   calibration: CalibrationConfig;
   curves: CurveSeries[];
@@ -185,12 +190,6 @@ export interface ExportProcessResponse {
 
 export type PointKind = "axis" | "curve";
 
-// seq her istekte artırılır; aynı düğmeye tekrar basıldığı böyle anlaşılır
-export interface ZoomRequest {
-  action: "in" | "out" | "fit";
-  seq: number;
-}
-
 export interface GraphCanvasProps {
   imageUrl: string | null;
   maskOverlayBase64: string | null;
@@ -198,8 +197,12 @@ export interface GraphCanvasProps {
   axisPoints: AxisPoint[];
   curves: CurveSeries[];
   activeCurveId: string | null;
-  zoomRequest: ZoomRequest | null;
-  onAxisPointClick: (px: number, py: number) => void;
+  // Yeni çıkarılan çizgi: noktaları soldan sağa sırayla belirir
+  revealedCurveId: string | null;
+  // Değeri girilmeyi bekleyen eksen noktası; grafikte işaretli durur
+  pendingPoint: { px: number; py: number } | null;
+  // screen: tıklanan yerin penceredeki konumu
+  onAxisPointClick: (px: number, py: number, screen: { x: number; y: number }) => void;
   onCurvePointClick: (px: number, py: number) => void;
   onColorPickClick: (px: number, py: number) => void;
   // Sürükleme bitince (fare bırakılınca) bir kez çağrılır
@@ -229,6 +232,7 @@ export interface AxisPointModalProps {
   py: number;
   // 0'dan başlar (axis_points.length verilebilir), ekranda 1 fazlası gösterilir
   pointIndex: number;
+  screen: { x: number; y: number };
   onConfirm: (realX: number, realY: number) => void;
   onCancel: () => void;
 }

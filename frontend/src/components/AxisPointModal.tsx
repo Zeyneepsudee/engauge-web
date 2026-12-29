@@ -2,6 +2,17 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { AxisPointModalProps } from "../types/api";
 
+const WIDTH = 360;
+const HEIGHT = 240;
+const GAP = 40; // kutu ile tıklanan nokta arasındaki boşluk
+
+// Kutuyu noktanın yanına koyar; sığmazsa öbür tarafa geçer, ekrandan taşmaz
+function getPosition({ x, y }: { x: number; y: number }) {
+  const left = x + GAP + WIDTH > window.innerWidth ? x - GAP - WIDTH : x + GAP;
+  const top = y > window.innerHeight / 2 ? y - HEIGHT - GAP : y + GAP;
+  return { left: Math.max(left, 8), top: Math.max(top, 8), width: WIDTH };
+}
+
 // "2,5" ve "1e-3" gibi girişleri kabul eder; sayı değilse null döner
 function parseNumber(text: string): number | null {
   const cleaned = text.trim().replace(",", ".");
@@ -16,7 +27,7 @@ export default function AxisPointModal(props: AxisPointModalProps) {
   return <ModalForm key={`${props.pointIndex}-${props.px}-${props.py}`} {...props} />;
 }
 
-function ModalForm({ px, py, pointIndex, onConfirm, onCancel }: AxisPointModalProps) {
+function ModalForm({ pointIndex, screen, onConfirm, onCancel }: AxisPointModalProps) {
   const [xText, setXText] = useState("");
   const [yText, setYText] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -41,32 +52,33 @@ function ModalForm({ px, py, pointIndex, onConfirm, onCancel }: AxisPointModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+    <div className="fixed inset-0 z-50">
       <form
         role="dialog"
         aria-modal="true"
         aria-labelledby="axis-modal-title"
         noValidate
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-lg border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl"
+        style={getPosition(screen)}
+        className="absolute rounded-lg border border-line bg-panel p-5 text-ink shadow-2xl"
       >
         <h2 id="axis-modal-title" className="text-base font-semibold">
-          {pointIndex + 1}. eksen noktası
+          {pointIndex + 1}. nokta: Tıkladığın yerin değeri ne?
         </h2>
-        <p className="mt-1 text-sm text-slate-400 tabular-nums">
-          Piksel: ({px.toFixed(1)}, {py.toFixed(1)})
+        <p className="mt-1 text-sm text-muted">
+          Eksenlerde yazan sayılara bakıp ikisini de gir.
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <NumberField
-            label="Gerçek X"
+            label="X (alttaki eksen)"
             text={xText}
             onChange={setXText}
             invalid={submitted && realX === null}
             autoFocus
           />
           <NumberField
-            label="Gerçek Y"
+            label="Y (soldaki eksen)"
             text={yText}
             onChange={setYText}
             invalid={submitted && realY === null}
@@ -77,13 +89,13 @@ function ModalForm({ px, py, pointIndex, onConfirm, onCancel }: AxisPointModalPr
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            className="rounded-md border border-line px-4 py-2 text-ink hover:bg-soft"
           >
             İptal
           </button>
           <button
             type="submit"
-            className="rounded-md bg-cyan-400 px-4 py-2 font-medium text-slate-950 hover:bg-cyan-300"
+            className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-dark"
           >
             Noktayı ekle
           </button>
@@ -103,7 +115,7 @@ interface NumberFieldProps {
 
 function NumberField({ label, text, onChange, invalid, autoFocus }: NumberFieldProps) {
   return (
-    <label className="block text-sm text-slate-300">
+    <label className="block text-sm text-ink">
       {label}
       <input
         type="text"
@@ -113,11 +125,11 @@ function NumberField({ label, text, onChange, invalid, autoFocus }: NumberFieldP
         value={text}
         aria-invalid={invalid}
         onChange={(event) => onChange(event.target.value)}
-        className={`mt-1 w-full rounded-md border bg-slate-950 px-3 py-2 text-slate-100 tabular-nums outline-none focus:border-cyan-400 ${
-          invalid ? "border-red-400" : "border-slate-700"
+        className={`mt-1 w-full rounded-md border bg-paper px-3 py-2 text-ink tabular-nums outline-none focus:border-accent ${
+          invalid ? "border-danger" : "border-line"
         }`}
       />
-      {invalid && <span className="mt-1 block text-xs text-red-400">Geçerli bir sayı gir</span>}
+      {invalid && <span className="mt-1 block text-xs text-danger">Geçerli bir sayı gir</span>}
     </label>
   );
 }

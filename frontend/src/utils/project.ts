@@ -1,16 +1,16 @@
 import type { AxisPoint, CalibrationConfig, CurveSeries, DataPoint, ProjectState } from '../types/api'
 
-const CURVE_COLORS = ['#22c55e', '#38bdf8', '#f97316', '#e879f9', '#facc15', '#f43f5e']
+const CURVE_COLORS = ['#f59f00', '#12b886', '#d1368b', '#7b3fb5', '#2f5fd0', '#e4572e']
 
 // --- Oluşturma ---
 
-// Kullanılmayan ilk "Eğri N" adını ve sıradaki rengi verir
+// Kullanılmayan ilk "Çizgi N" adını ve sıradaki rengi verir
 export function createCurve(existing: CurveSeries[] = []): CurveSeries {
   let number = existing.length + 1
-  while (existing.some((curve) => curve.name === `Eğri ${number}`)) number++
+  while (existing.some((curve) => curve.name === `Çizgi ${number}`)) number++
   return {
     id: crypto.randomUUID(),
-    name: `Eğri ${number}`,
+    name: `Çizgi ${number}`,
     color_hex: CURVE_COLORS[(number - 1) % CURVE_COLORS.length],
     visible: true,
     points: [],
